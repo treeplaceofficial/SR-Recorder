@@ -1,0 +1,67 @@
+package com.recora.app.rec
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import android.service.quicksettings.TileService
+import com.recora.app.tile.RecordTile
+import com.recora.app.tile.ShotTile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+
+enum class Phase { IDLE, STARTING, COUNTDOWN, RECORDING, PAUSED, STOPPING, SHOOTING }
+
+/** The one truth about the recording: the screens, tiles and bubble only read it. */
+data class RecState(
+    val phase: Phase = Phase.IDLE,
+    /** elapsedRealtime when the recording started (after the countdown). */
+    val startedAt: Long = 0,
+    /** How long the recording stood paused before the current pause. */
+    val pausedTotal: Long = 0,
+    /** elapsedRealtime of the current pause, 0 when not paused. */
+    val pausedAt: Long = 0,
+    val countdown: Int = 0,
+    val audioNote: Int = 0,
+    val lastSaved: Uri? = null,
+    val lastShot: Uri? = null,
+    val error: String? = null,
+    val camOn: Boolean = false,
+    val drawOn: Boolean = false,
+) {
+    val busy get() = phase != Phase.IDLE
+    val recording get() = phase == Phase.RECORDING || phase == Phase.PAUSED
+
+    /** Milliseconds of recorded time, without pauses. */
+    fun elapsed(now: Long = SystemClock.elapsedRealtime()): Long {
+        if (startedAt == 0L) return 0
+        val end = if (pausedAt != 0L) pausedAt else now
+        return (end - startedAt - pausedTotal).coerceAtLeast(0)
+    }
+}
+
+object Rec {
+    private val _state = MutableStateFlow(RecState())
+    val state: StateFlow<RecState> = _state
+
+    fun set(ctx: Context?, change: (RecState) -> RecState) {
+        val before = _state.value
+        _state.update(change)
+        val after = _state.value
+        if (ctx != null && (before.phase != after.phase)) tiles(ctx)
+    }
+
+    fun tiles(ctx: Context) {
+        runCatching { TileService.requestListeningState(ctx, ComponentName(ctx, RecordTile::class.java)) }
+        runCatching { TileService.requestListeningState(ctx, ComponentName(ctx, ShotTile::class.java)) }
+    }
+
+    fun clock(ms: Long): String {
+        val s = ms / 1000
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        val sec = s % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+    }
+}

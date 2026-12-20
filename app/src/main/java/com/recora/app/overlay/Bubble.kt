@@ -1,0 +1,276 @@
+package com.recora.app.overlay
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.recora.app.App
+import com.recora.app.R
+import com.recora.app.core.Prefs
+import com.recora.app.rec.CaptureService
+import com.recora.app.rec.Phase
+import com.recora.app.rec.Rec
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * The floating button: a small pill that shows the time, moves with the finger, sticks to an edge,
+ * and opens a row of controls on a tap.
+ */
+class Bubble private constructor(
+    private val ctx: Context,
+    private val p: Prefs,
+    private val buttons: () -> List<Btn>,
+    private val label: (() -> String?)?,
+) {
+    class Btn(val icon: Int, val desc: Int, val bg: Int, val action: () -> Unit)
+
+    companion object {
+        private const val BG = 0xE61F2023.toInt()
+        private const val KEY = 0x2EFFFFFF
+        private const val RED = 0xFFFF3B30.toInt()
+
+        fun recording(ctx: Context, p: Prefs, svc: Context): Bubble {
+            fun send(a: String) = CaptureService.send(svc, a)
+            return Bubble(ctx, p, buttons = {
+                val s = Rec.state.value
+                listOf(
+                    if (s.phase == Phase.PAUSED) Btn(R.drawable.ic_play, R.string.resume, KEY) { send(CaptureService.ACTION_RESUME) }
+                    else Btn(R.drawable.ic_pause, R.string.pause, KEY) { send(CaptureService.ACTION_PAUSE) },
+                    Btn(R.drawable.ic_shot, R.string.screenshot, KEY) { send(CaptureService.ACTION_SHOT) },
+                    Btn(R.drawable.ic_brush, R.string.draw, if (s.drawOn) 0x66FFFFFF else KEY) { send(CaptureService.ACTION_DRAW) },
+                    Btn(R.drawable.ic_cam, R.string.facecam, if (s.camOn) 0x66FFFFFF else KEY) { send(CaptureService.ACTION_CAM) },
+                    Btn(R.drawable.ic_stop, R.string.stop, RED) { send(CaptureService.ACTION_STOP) },
+                )
+            }, label = {
+                val s = Rec.state.value
+                if (s.phase == Phase.STOPPING) "…" else Rec.clock(s.elapsed())
+            })
+        }
+
+        fun quick(ctx: Context, p: Prefs, record: () -> Unit, shot: () -> Unit, close: () -> Unit): Bubble =
+            Bubble(ctx, p, buttons = {
+                listOf(
+                    Btn(R.drawable.ic_rec, R.string.record, RED, record),
+                    Btn(R.drawable.ic_shot, R.string.screenshot, KEY, shot),
+                    Btn(R.drawable.ic_close, R.string.close, KEY, close),
+                )
+            }, label = null)
+    }
+
+    private val wm = Overlay.wm(ctx)
+    private val main = Handler(Looper.getMainLooper())
+    private val d = { v: Float -> Overlay.dp(ctx, v) }
+    private val root = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val pill = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        background = Overlay.round(BG, d(24f).toFloat(), d(1f), 0x33FFFFFF)
+        minimumHeight = d(44f)
+        minimumWidth = d(44f)
+    }
+    private val dot = View(ctx).apply { background = Overlay.oval(RED) }
+    private val text = TextView(ctx).apply {
+        setTextColor(Color.WHITE)
+        textSize = 14f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        fontFeatureSettings = "tnum"
+    }
+    private val panel = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = Overlay.round(BG, d(28f).toFloat(), d(1f), 0x33FFFFFF)
+        setPadding(d(4f), d(2f), d(4f), d(2f))
+        visibility = View.GONE
+    }
+    private val lp = Overlay.params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
+    private var expanded = false
+    private var shown = false
+    private var lastTouch = System.currentTimeMillis()
+    private var blink = false
+    private var panelLeft = false
+
+    init {
+        if (label != null) {
+            pill.setPadding(d(14f), 0, d(16f), 0)
+            pill.addView(dot, LinearLayout.LayoutParams(d(10f), d(10f)).apply { marginEnd = d(8f) })
+            pill.addView(text)
+        } else {
+            val icon = android.widget.ImageView(ctx).apply { setImageResource(R.drawable.ic_rec); setColorFilter(RED) }
+            pill.addView(icon, LinearLayout.LayoutParams(d(26f), d(26f)))
+            pill.minimumWidth = d(48f); pill.minimumHeight = d(48f)
+        }
+        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(if (label != null) 44f else 48f)))
+        root.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(6f) })
+        touch()
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!shown) return
+            val s = Rec.state.value
+            label?.let { text.text = it() }
+            if (label != null) {
+                blink = !blink
+                dot.alpha = when (s.phase) {
+                    Phase.RECORDING -> if (blink) 1f else 0.35f
+                    else -> 0.35f
+                }
+            }
+            if (expanded) fill()
+            if (!expanded && System.currentTimeMillis() - lastTouch > 3000 && root.alpha > 0.6f) root.animate().alpha(0.55f).setDuration(400).start()
+            main.postDelayed(this, 500)
+        }
+    }
+
+    fun show() {
+        if (shown) return
+        label?.let { text.text = it() }
+        root.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val (sw, sh) = Overlay.screen(ctx)
+        lp.x = (p.bubbleX * (sw - root.measuredWidth)).toInt().coerceIn(0, (sw - root.measuredWidth).coerceAtLeast(0))
+        lp.y = (p.bubbleY * (sh - root.measuredHeight)).toInt().coerceIn(0, (sh - root.measuredHeight).coerceAtLeast(0))
+        shown = Overlay.add(wm, root, lp)
+        if (shown) {
+            root.alpha = 0f; root.scaleX = 0.7f; root.scaleY = 0.7f
+            root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+            main.post(tick)
+        }
+    }
+
+    fun hide() {
+        if (!shown) return
+        shown = false
+        main.removeCallbacks(tick)
+        Overlay.remove(wm, root)
+    }
+
+    /** Back on top of the other windows (after drawing or the camera opened). */
+    fun raise() {
+        if (!shown) return
+        Overlay.remove(wm, root)
+        Overlay.add(wm, root, lp)
+    }
+
+    fun hideForShot(hide: Boolean) {
+        root.visibility = if (hide) View.INVISIBLE else View.VISIBLE
+    }
+
+    private fun fill() {
+        panel.removeAllViews()
+        for (b in buttons()) {
+            panel.addView(Overlay.icon(ctx, b.icon, d(42f), Color.WHITE, b.bg) {
+                wake()
+                b.action()
+                if (b.icon == R.drawable.ic_stop || label == null) collapse() else main.postDelayed({ if (expanded) fill() }, 250)
+            }.apply { contentDescription = ctx.getString(b.desc) })
+        }
+    }
+
+    private fun expand() {
+        if (expanded) return
+        expanded = true
+        fill()
+        val (sw, _) = Overlay.screen(ctx)
+        val pillW = pill.width.takeIf { it > 0 } ?: pill.measuredWidth
+        panelLeft = lp.x + pillW / 2 > sw / 2
+        root.removeView(panel)
+        val plp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            if (panelLeft) marginEnd = d(6f) else marginStart = d(6f)
+        }
+        if (panelLeft) root.addView(panel, 0, plp) else root.addView(panel, plp)
+        panel.visibility = View.VISIBLE
+        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        if (panelLeft) {
+            lp.x = (lp.x - panel.measuredWidth - d(6f)).coerceAtLeast(0)
+            runCatching { wm.updateViewLayout(root, lp) }
+        }
+        panel.alpha = 0f
+        panel.translationX = if (panelLeft) d(16f).toFloat() else -d(16f).toFloat()
+        panel.animate().alpha(1f).translationX(0f).setDuration(180).start()
+    }
+
+    private fun collapse() {
+        if (!expanded) return
+        expanded = false
+        val w = panel.width + d(6f)
+        panel.visibility = View.GONE
+        if (panelLeft) {
+            lp.x += w
+            runCatching { wm.updateViewLayout(root, lp) }
+        }
+    }
+
+    private fun wake() {
+        lastTouch = System.currentTimeMillis()
+        root.animate().cancel()
+        root.alpha = 1f
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun touch() {
+        val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+        var dx = 0f
+        var dy = 0f
+        var sx = 0
+        var sy = 0
+        var drag = false
+        pill.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dx = e.rawX; dy = e.rawY; sx = lp.x; sy = lp.y; drag = false; wake()
+                    pill.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val mx = e.rawX - dx
+                    val my = e.rawY - dy
+                    if (!drag && hypot(mx, my) > slop) {
+                        drag = true
+                        if (expanded) { collapse(); sx = lp.x }
+                    }
+                    if (drag) {
+                        lp.x = (sx + mx).toInt()
+                        lp.y = (sy + my).toInt()
+                        runCatching { wm.updateViewLayout(root, lp) }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    pill.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    if (!drag && e.actionMasked == MotionEvent.ACTION_UP) { if (expanded) collapse() else expand() }
+                    else if (drag) snap()
+                }
+            }
+            true
+        }
+    }
+
+    private fun snap() {
+        val (sw, sh) = Overlay.screen(ctx)
+        val w = root.width
+        val h = root.height
+        val toX = if (lp.x + w / 2 < sw / 2) 0 else sw - w
+        val fromX = lp.x
+        lp.y = lp.y.coerceIn(0, (sh - h).coerceAtLeast(0))
+        ValueAnimator.ofInt(fromX, toX).apply {
+            duration = (120 + abs(toX - fromX) / 6).toLong().coerceAtMost(320)
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { lp.x = it.animatedValue as Int; if (shown) runCatching { wm.updateViewLayout(root, lp) } }
+            start()
+        }
+        val fx = if (toX == 0) 0f else 1f
+        val fy = if (sh - h > 0) lp.y.toFloat() / (sh - h) else 0.3f
+        App.app.scope.launch { App.app.settings.update { it.copy(bubbleX = fx, bubbleY = fy) } }
+    }
+}

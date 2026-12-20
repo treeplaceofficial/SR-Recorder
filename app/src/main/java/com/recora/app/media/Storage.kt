@@ -1,0 +1,326 @@
+package com.recora.app.media
+
+import android.Manifest
+import android.app.RecoverableSecurityException
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.content.IntentSender
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import androidx.documentfile.provider.DocumentFile
+import com.recora.app.core.Prefs
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** One recording or screenshot in the library. */
+data class Item(
+    val uri: Uri,
+    val name: String,
+    val video: Boolean,
+    val size: Long,
+    val date: Long,
+    val duration: Long,
+    val width: Int,
+    val height: Int,
+    val where: Where,
+) {
+    enum class Where { STORE, TREE, FILE }
+}
+
+/**
+ * Where files go. Videos: Movies/Recora, pictures: Pictures/Recora (MediaStore),
+ * or a folder the person picked (Storage Access Framework). Android 8–9 write files directly.
+ */
+object Storage {
+    const val FOLDER = "Recora"
+    const val VIDEO = "video/mp4"
+
+    /** A file being written. [commit] makes it visible, [discard] takes it away. */
+    class Out internal constructor(
+        private val ctx: Context,
+        val uri: Uri,
+        val pfd: ParcelFileDescriptor,
+        private val where: Item.Where,
+        private val file: File?,
+        private val mime: String,
+    ) {
+        private var done = false
+
+        fun commit(): Uri {
+            if (done) return uri
+            done = true
+            runCatching { pfd.close() }
+            return when (where) {
+                Item.Where.STORE -> {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        runCatching { ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
+                    }
+                    uri
+                }
+                Item.Where.TREE -> uri
+                Item.Where.FILE -> scan(ctx, file!!, mime) ?: uri
+            }
+        }
+
+        fun discard() {
+            if (done) return
+            done = true
+            runCatching { pfd.close() }
+            runCatching {
+                when (where) {
+                    Item.Where.STORE -> ctx.contentResolver.delete(uri, null, null)
+                    Item.Where.TREE -> DocumentsContract.deleteDocument(ctx.contentResolver, uri)
+                    Item.Where.FILE -> file?.delete()
+                }
+            }
+        }
+    }
+
+    fun name(p: Prefs, ext: String): String {
+        val stamp = runCatching { SimpleDateFormat(p.namePattern.ifBlank { "yyyyMMdd_HHmmss" }, Locale.US).format(Date()) }
+            .getOrElse { SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) }
+        val safe = stamp.replace(Regex("[\\\\/:*?\"<>|]"), "-")
+        return "Recora_$safe$ext"
+    }
+
+    fun treeUsable(ctx: Context, tree: String): Boolean {
+        if (tree.isBlank()) return false
+        val u = Uri.parse(tree)
+        return ctx.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission }
+    }
+
+    fun treeName(ctx: Context, tree: String): String? =
+        runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(tree))?.name }.getOrNull()
+
+    fun newVideo(ctx: Context, p: Prefs): Out = newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES)
+
+    fun newImage(ctx: Context, p: Prefs): Out {
+        val (mime, ext) = when (p.shotFormat) {
+            1 -> "image/jpeg" to ".jpg"
+            2 -> "image/webp" to ".webp"
+            else -> "image/png" to ".png"
+        }
+        return newOut(ctx, p, mime, ext, Environment.DIRECTORY_PICTURES)
+    }
+
+    /** A copy next to the original recording (trimming). */
+    fun newCopy(ctx: Context, p: Prefs, base: String): Out {
+        val stem = base.substringBeforeLast('.').take(80)
+        val stamp = SimpleDateFormat("HHmmss", Locale.US).format(Date())
+        return newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES, "${stem}_cut_$stamp.mp4")
+    }
+
+    private fun newOut(ctx: Context, p: Prefs, mime: String, ext: String, dir: String, fixed: String? = null): Out {
+        val name = fixed ?: name(p, ext)
+        if (treeUsable(ctx, p.folder)) {
+            runCatching {
+                val tree = DocumentFile.fromTreeUri(ctx, Uri.parse(p.folder))!!
+                val f = tree.createFile(mime, name.substringBeforeLast('.'))!!
+                val pfd = ctx.contentResolver.openFileDescriptor(f.uri, "rw")!!
+                return Out(ctx, f.uri, pfd, Item.Where.TREE, null, mime)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/$FOLDER")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val coll = if (mime.startsWith("video")) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val uri = ctx.contentResolver.insert(coll, values) ?: error("MediaStore refused a new file")
+            val pfd = try {
+                ctx.contentResolver.openFileDescriptor(uri, "rw") ?: error("no descriptor")
+            } catch (e: Exception) {
+                runCatching { ctx.contentResolver.delete(uri, null, null) }
+                throw e
+            }
+            return Out(ctx, uri, pfd, Item.Where.STORE, null, mime)
+        }
+        val folder = legacyDir(ctx, dir)
+        folder.mkdirs()
+        val file = File(folder, name)
+        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE)
+        return Out(ctx, Uri.fromFile(file), pfd, Item.Where.FILE, file, mime)
+    }
+
+    private fun canWriteShared(ctx: Context) =
+        ctx.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    @Suppress("DEPRECATION")
+    private fun legacyDir(ctx: Context, dir: String): File =
+        if (canWriteShared(ctx)) File(Environment.getExternalStoragePublicDirectory(dir), FOLDER)
+        else File(ctx.getExternalFilesDir(dir) ?: ctx.filesDir, FOLDER)
+
+    private fun scan(ctx: Context, f: File, mime: String): Uri? {
+        val latch = CountDownLatch(1)
+        var got: Uri? = null
+        MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), arrayOf(mime)) { _, uri -> got = uri; latch.countDown() }
+        latch.await(3, TimeUnit.SECONDS)
+        return got
+    }
+
+    fun saveBitmap(ctx: Context, p: Prefs, bmp: Bitmap): Uri {
+        val out = newImage(ctx, p)
+        try {
+            ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(out.pfd.fileDescriptor)).use { os ->
+                val fmt = when (p.shotFormat) {
+                    1 -> Bitmap.CompressFormat.JPEG
+                    2 -> if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+                    else -> Bitmap.CompressFormat.PNG
+                }
+                if (!bmp.compress(fmt, p.shotQuality.coerceIn(10, 100), os)) error("compress failed")
+            }
+            return out.commit()
+        } catch (e: Exception) {
+            out.discard()
+            throw e
+        }
+    }
+
+    /** Recordings left half-written when the process was killed (Android 10+: still pending). */
+    fun dropBroken(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 29) return
+        if (com.recora.app.rec.Rec.state.value.busy) return
+        val cut = System.currentTimeMillis() / 1000 - 120
+        for (coll in listOf(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY))) {
+            val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED)
+            val sel = "${MediaStore.MediaColumns.IS_PENDING}=1 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+            val args = arrayOf("%/$FOLDER/%")
+            val c = if (Build.VERSION.SDK_INT >= 30) {
+                ctx.contentResolver.query(coll, proj, Bundle().apply {
+                    putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, sel)
+                    putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+                }, null)
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.contentResolver.query(MediaStore.setIncludePending(coll), proj, sel, args, null)
+            }
+            c?.use {
+                while (it.moveToNext()) {
+                    if (it.getLong(1) < cut) runCatching { ctx.contentResolver.delete(ContentUris.withAppendedId(coll, it.getLong(0)), null, null) }
+                }
+            }
+        }
+    }
+
+    // ---------- library ----------
+
+    fun list(ctx: Context, p: Prefs, video: Boolean): List<Item> {
+        val out = ArrayList<Item>()
+        runCatching { out += listStore(ctx, video) }
+        if (treeUsable(ctx, p.folder)) runCatching { out += listTree(ctx, p.folder, video) }
+        if (Build.VERSION.SDK_INT < 29) runCatching { out += listPrivate(ctx, video) }
+        return out.distinctBy { it.uri }.sortedByDescending { it.date }
+    }
+
+    private fun listStore(ctx: Context, video: Boolean): List<Item> {
+        val coll = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val proj = mutableListOf(
+            MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT,
+        )
+        if (video) proj += MediaStore.Video.VideoColumns.DURATION
+        val (sel, args) = if (Build.VERSION.SDK_INT >= 29) {
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?" to arrayOf("%/$FOLDER/%")
+        } else {
+            @Suppress("DEPRECATION")
+            "${MediaStore.MediaColumns.DATA} LIKE ?" to arrayOf("%/$FOLDER/%")
+        }
+        val list = ArrayList<Item>()
+        ctx.contentResolver.query(coll, proj.toTypedArray(), sel, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                list += Item(
+                    uri = ContentUris.withAppendedId(coll, id),
+                    name = c.getString(1) ?: "",
+                    video = video,
+                    size = c.getLong(2),
+                    date = c.getLong(3) * 1000,
+                    duration = if (video) c.getLong(6) else 0,
+                    width = c.getInt(4),
+                    height = c.getInt(5),
+                    where = Item.Where.STORE,
+                )
+            }
+        }
+        return list
+    }
+
+    private fun listTree(ctx: Context, tree: String, video: Boolean): List<Item> {
+        val dir = DocumentFile.fromTreeUri(ctx, Uri.parse(tree)) ?: return emptyList()
+        return dir.listFiles().filter { f -> f.isFile && (f.type ?: "").startsWith(if (video) "video/" else "image/") }.take(300).map { f ->
+            Item(f.uri, f.name ?: "", video, f.length(), f.lastModified(), if (video) duration(ctx, f.uri) else 0, 0, 0, Item.Where.TREE)
+        }
+    }
+
+    private fun listPrivate(ctx: Context, video: Boolean): List<Item> {
+        val dir = File(ctx.getExternalFilesDir(if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) ?: return emptyList(), FOLDER)
+        return (dir.listFiles() ?: return emptyList()).filter { it.isFile }.map { f ->
+            val u = Uri.fromFile(f)
+            Item(u, f.name, video, f.length(), f.lastModified(), if (video) duration(ctx, u) else 0, 0, 0, Item.Where.FILE)
+        }
+    }
+
+    fun duration(ctx: Context, uri: Uri): Long = runCatching {
+        MediaMetadataRetriever().run {
+            try {
+                setDataSource(ctx, uri)
+                extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            } finally { release() }
+        }
+    }.getOrDefault(0L)
+
+    /** Deletes, or gives the system's question to ask the person (files Android does not count as ours). */
+    fun delete(ctx: Context, items: List<Item>): IntentSender? {
+        val asks = ArrayList<Uri>()
+        for (it in items) {
+            try {
+                when (it.where) {
+                    Item.Where.STORE -> ctx.contentResolver.delete(it.uri, null, null)
+                    Item.Where.TREE -> DocumentsContract.deleteDocument(ctx.contentResolver, it.uri)
+                    Item.Where.FILE -> it.uri.path?.let { p -> File(p).delete() }
+                }
+            } catch (e: SecurityException) {
+                if (Build.VERSION.SDK_INT >= 30) asks += it.uri
+                else if (Build.VERSION.SDK_INT == 29 && e is RecoverableSecurityException) return e.userAction.actionIntent.intentSender
+                else throw e
+            }
+        }
+        if (asks.isNotEmpty() && Build.VERSION.SDK_INT >= 30) return MediaStore.createDeleteRequest(ctx.contentResolver, asks).intentSender
+        return null
+    }
+
+    fun rename(ctx: Context, item: Item, newName: String): Boolean {
+        val ext = item.name.substringAfterLast('.', "")
+        val clean = newName.trim().replace(Regex("[\\\\/:*?\"<>|]"), "-").let { if (ext.isNotEmpty() && !it.endsWith(".$ext")) "$it.$ext" else it }
+        if (clean.isBlank()) return false
+        return runCatching {
+            when (item.where) {
+                Item.Where.STORE -> ctx.contentResolver.update(item.uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, clean) }, null, null) > 0
+                Item.Where.TREE -> DocumentsContract.renameDocument(ctx.contentResolver, item.uri, clean) != null
+                Item.Where.FILE -> item.uri.path?.let { p -> File(p).renameTo(File(File(p).parentFile, clean)) } ?: false
+            }
+        }.getOrDefault(false)
+    }
+
+    /** A content:// address other apps can open. */
+    fun shareable(ctx: Context, item: Item): Uri =
+        if (item.where == Item.Where.FILE) androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(item.uri.path!!)) else item.uri
+}

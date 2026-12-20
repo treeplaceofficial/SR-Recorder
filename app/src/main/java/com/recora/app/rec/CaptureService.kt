@@ -1,0 +1,552 @@
+package com.recora.app.rec
+
+import android.Manifest
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.graphics.Point
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.util.Log
+import android.view.Display
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import com.recora.app.App
+import com.recora.app.App.Companion.prefs
+import com.recora.app.R
+import com.recora.app.core.Crash
+import com.recora.app.core.Prefs
+import com.recora.app.media.Shots
+import com.recora.app.media.Storage
+import com.recora.app.overlay.Bubble
+import com.recora.app.overlay.Countdown
+import com.recora.app.overlay.DrawLayer
+import com.recora.app.overlay.FaceCam
+import com.recora.app.overlay.Overlay
+import com.recora.app.rec.engine.AudioCapture
+import com.recora.app.rec.engine.CodecEngine
+import com.recora.app.rec.engine.Encoders
+import com.recora.app.rec.engine.Engine
+import com.recora.app.rec.engine.Geometry
+import com.recora.app.rec.engine.RecorderEngine
+import com.recora.app.ui.MainActivity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.sqrt
+
+/**
+ * Holds the screen capture for one session: a recording or a screenshot.
+ * The screen of the app may close at any time; this service keeps the recording alive and owns its state.
+ */
+class CaptureService : LifecycleService() {
+    companion object {
+        private const val TAG = "CaptureService"
+        const val ACTION_START = "com.recora.app.START"
+        const val ACTION_PAUSE = "com.recora.app.PAUSE"
+        const val ACTION_RESUME = "com.recora.app.RESUME"
+        const val ACTION_STOP = "com.recora.app.STOP"
+        const val ACTION_SHOT = "com.recora.app.SHOT"
+        const val ACTION_DRAW = "com.recora.app.DRAW"
+        const val ACTION_CAM = "com.recora.app.CAM"
+        const val EXTRA_CODE = "code"
+        const val EXTRA_DATA = "data"
+        const val EXTRA_MODE = "mode"
+        const val MODE_RECORD = 0
+        const val MODE_SHOT = 1
+        const val NID = 7
+        const val NID_DONE = 8
+
+        fun send(ctx: Context, action: String) {
+            runCatching { ctx.startService(Intent(ctx, CaptureService::class.java).setAction(action)) }
+                .onFailure { Log.w(TAG, "send $action", it) }
+        }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var p: Prefs
+    private var mode = MODE_RECORD
+    private var projection: MediaProjection? = null
+    private var vd: VirtualDisplay? = null
+    private var vdW = 0
+    private var vdH = 0
+    private var engine: Engine? = null
+    private var out: Storage.Out? = null
+    private var stopping = false
+    private var startJob: Job? = null
+    private var limitJob: Job? = null
+    private var bubble: Bubble? = null
+    private var draw: DrawLayer? = null
+    private var cam: FaceCam? = null
+    private var countdown: Countdown? = null
+    private var screenReceiver: BroadcastReceiver? = null
+    private var shake: SensorEventListener? = null
+    private var shooting = false
+    private var stopAsked = false
+
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            main.post { if (mode == MODE_RECORD) stopRecording() else finishShot() }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        when (intent?.action) {
+            ACTION_START -> start(intent)
+            ACTION_PAUSE -> pause()
+            ACTION_RESUME -> resume()
+            ACTION_STOP -> if (mode == MODE_RECORD) stopRecording() else finishShot()
+            ACTION_SHOT -> shotDuringRecording()
+            ACTION_DRAW -> toggleDraw()
+            ACTION_CAM -> toggleCam()
+            else -> if (projection == null) stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    // ---------------- start ----------------
+
+    private fun start(intent: Intent) {
+        if (projection != null || Rec.state.value.phase == Phase.STOPPING) return
+        stopping = false
+        stopAsked = false
+        p = prefs.now()
+        mode = intent.getIntExtra(EXTRA_MODE, MODE_RECORD)
+        val code = intent.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED)
+        val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
+        Rec.set(this) { it.copy(phase = if (mode == MODE_SHOT) Phase.SHOOTING else Phase.STARTING, error = null, countdown = 0, startedAt = 0, pausedAt = 0, pausedTotal = 0, audioNote = 0) }
+        if (!goForeground()) { fail(getString(R.string.err_start)); return }
+        if (data == null || code != Activity.RESULT_OK) { fail(getString(R.string.err_consent)); return }
+        val mp = runCatching { getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data) }
+            .onFailure { Crash.note(this, "getMediaProjection", it) }.getOrNull()
+        if (mp == null) { fail(getString(R.string.err_consent)); return }
+        projection = mp
+        mp.registerCallback(projectionCallback, main)
+        if (mode == MODE_SHOT) shoot() else record()
+    }
+
+    private fun granted(perm: String) = checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+
+    private fun goForeground(): Boolean {
+        val n = notification(getString(R.string.n_preparing), null)
+        var types = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+        if (Build.VERSION.SDK_INT >= 30 && mode == MODE_RECORD) {
+            if (p.hasAudio && granted(Manifest.permission.RECORD_AUDIO)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            if (granted(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        }
+        return runCatching { ServiceCompat.startForeground(this, NID, n, types) }.recoverCatching {
+            Log.w(TAG, "startForeground with $types", it)
+            ServiceCompat.startForeground(this, NID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
+        }.onFailure { Crash.note(this, "startForeground", it) }.isSuccess
+    }
+
+    @Suppress("DEPRECATION")
+    private fun screen(): Triple<Int, Int, Int> {
+        val d = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val size = Point()
+        d.getRealSize(size)
+        val m = DisplayMetrics()
+        d.getRealMetrics(m)
+        return Triple(size.x, size.y, m.densityDpi)
+    }
+
+    private fun record() {
+        startJob = lifecycleScope.launch {
+            if (p.countdown > 0) {
+                Rec.set(this@CaptureService) { it.copy(phase = Phase.COUNTDOWN, countdown = p.countdown) }
+                if (Overlay.can(this@CaptureService)) countdown = Countdown(Overlay.context(this@CaptureService)).also { it.show() }
+                for (i in p.countdown downTo 1) {
+                    Rec.set(null) { it.copy(countdown = i) }
+                    countdown?.number(i)
+                    notify(notification(getString(R.string.n_countdown, i), null))
+                    delay(1000)
+                }
+                countdown?.hide(); countdown = null
+                delay(120) // let the number leave the screen before the first frame
+            }
+            Rec.set(this@CaptureService) { it.copy(phase = Phase.STARTING, countdown = 0) }
+            try {
+                begin()
+                if (stopAsked) stopRecording()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "begin", e)
+                Crash.note(this@CaptureService, "begin recording", e)
+                fail(getString(R.string.err_begin, e.message ?: e.javaClass.simpleName))
+            }
+        }
+    }
+
+    private suspend fun begin() {
+        val (sw, sh, dpi) = screen()
+        val t = Geometry.target(sw, sh, p.orientation, p.resolution)
+        val pick = withContext(Dispatchers.IO) { Encoders.pick(p.hevc, t.w, t.h, p.fps, if (p.bitrate > 0) p.bitrate * 1000 else 0) }
+            ?: throw IllegalStateException(getString(R.string.err_codec))
+        vdW = pick.w; vdH = pick.h
+        val density = Geometry.density(dpi, minOf(sw, sh), minOf(pick.w, pick.h))
+        // MediaRecorder cannot take the phone's own sound: the advanced engine is used for it.
+        val useRecorder = p.engine == 1 && !p.needsInner
+        var o = withContext(Dispatchers.IO) { Storage.newVideo(this@CaptureService, p) }
+        out = o
+        var e: Engine = if (useRecorder) RecorderEngine(this, o, pick, p) else CodecEngine(this, o, pick, p, projection)
+        try {
+            withContext(Dispatchers.IO) { e.prepare() }
+        } catch (first: Exception) {
+            Log.w(TAG, "engine prepare failed, trying the other one", first)
+            Crash.note(this, "engine prepare", first)
+            e.release()
+            o.discard()
+            o = withContext(Dispatchers.IO) { Storage.newVideo(this@CaptureService, p) }
+            out = o
+            e = if (useRecorder) CodecEngine(this, o, pick, p, projection) else RecorderEngine(this, o, pick, p)
+            withContext(Dispatchers.IO) { e.prepare() }
+        }
+        engine = e
+        e.onError = { err -> main.post { Crash.note(this, "engine", err); toast(getString(R.string.err_engine)); stopRecording() } }
+        val note = (e as? CodecEngine)?.audioNote ?: if (p.hasAudio && !e.hasAudio) AudioCapture.NOTE_NO_PERMISSION else 0
+        vd = projection!!.createVirtualDisplay("Recora", pick.w, pick.h, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, e.surface, null, main)
+        e.start()
+        Rec.set(this) { it.copy(phase = Phase.RECORDING, startedAt = SystemClock.elapsedRealtime(), pausedAt = 0, pausedTotal = 0, countdown = 0, audioNote = note) }
+        if (note != 0) toast(getString(when (note) {
+            AudioCapture.NOTE_NO_INNER -> R.string.note_no_inner
+            AudioCapture.NOTE_NO_MIC -> R.string.note_no_mic
+            else -> R.string.note_no_audio_perm
+        }))
+        notify(recNotification())
+        extras()
+    }
+
+    /** The bubble, the camera, the sensors and the time limit. */
+    private fun extras() {
+        if (Overlay.can(this)) {
+            if (p.bubble) bubble = Bubble.recording(Overlay.context(this), p, this).also { it.show() }
+            if (p.cam) toggleCam()
+        }
+        if (p.screenOff != 0) {
+            screenReceiver = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) { if (p.screenOff == 1) pause() else stopRecording() }
+            }.also { registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+        }
+        if (p.shakeStop) {
+            val sm = getSystemService(SensorManager::class.java)
+            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { acc ->
+                val began = SystemClock.elapsedRealtime()
+                var hits = 0
+                var lastHit = 0L
+                shake = object : SensorEventListener {
+                    override fun onSensorChanged(ev: SensorEvent) {
+                        val g = sqrt(ev.values[0] * ev.values[0] + ev.values[1] * ev.values[1] + ev.values[2] * ev.values[2]) / SensorManager.GRAVITY_EARTH
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - began < 2000 || g < 2.6f) return
+                        if (now - lastHit > 1200) hits = 0
+                        if (now - lastHit > 120) { hits++; lastHit = now }
+                        if (hits >= 3) { hits = 0; stopRecording() }
+                    }
+                    override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+                }.also { sm.registerListener(it, acc, SensorManager.SENSOR_DELAY_GAME) }
+            }
+        }
+        if (p.maxMinutes > 0) {
+            limitJob = lifecycleScope.launch {
+                while (true) {
+                    delay(1000)
+                    if (Rec.state.value.elapsed() >= p.maxMinutes * 60_000L) { stopRecording(); break }
+                }
+            }
+        }
+    }
+
+    // ---------------- control ----------------
+
+    private fun pause() {
+        val s = Rec.state.value
+        if (s.phase != Phase.RECORDING) return
+        engine?.pause()
+        Rec.set(this) { it.copy(phase = Phase.PAUSED, pausedAt = SystemClock.elapsedRealtime()) }
+        notify(recNotification())
+    }
+
+    private fun resume() {
+        val s = Rec.state.value
+        if (s.phase != Phase.PAUSED) return
+        engine?.resume()
+        Rec.set(this) { it.copy(phase = Phase.RECORDING, pausedTotal = it.pausedTotal + (SystemClock.elapsedRealtime() - it.pausedAt), pausedAt = 0) }
+        notify(recNotification())
+    }
+
+    private fun toggleDraw() {
+        if (!Rec.state.value.recording) return
+        if (!Overlay.can(this)) { toast(getString(R.string.need_overlay)); return }
+        val d = draw
+        if (d != null) { d.hide(); draw = null; Rec.set(null) { it.copy(drawOn = false) }; return }
+        draw = DrawLayer(Overlay.context(this), p, onClose = { draw?.hide(); draw = null; Rec.set(null) { it.copy(drawOn = false) } }).also { it.show() }
+        Rec.set(null) { it.copy(drawOn = true) }
+        bubble?.raise()
+    }
+
+    private fun toggleCam() {
+        if (!Rec.state.value.recording) return
+        if (!Overlay.can(this)) { toast(getString(R.string.need_overlay)); return }
+        val c = cam
+        if (c != null) { c.hide(); cam = null; Rec.set(null) { it.copy(camOn = false) }; return }
+        if (!granted(Manifest.permission.CAMERA)) { toast(getString(R.string.need_camera)); return }
+        cam = FaceCam(Overlay.context(this), this, p, onFail = { msg ->
+            toast(msg); cam?.hide(); cam = null; Rec.set(null) { it.copy(camOn = false) }
+        }).also { it.show() }
+        Rec.set(null) { it.copy(camOn = true) }
+        bubble?.raise()
+    }
+
+    private fun shotDuringRecording() {
+        val v = vd ?: return
+        val e = engine ?: return
+        if (shooting || !Rec.state.value.recording || mode != MODE_RECORD) return
+        shooting = true
+        lifecycleScope.launch {
+            val reader = ImageReader.newInstance(vdW, vdH, PixelFormat.RGBA_8888, 2)
+            val got = CompletableDeferred<Bitmap?>()
+            reader.setOnImageAvailableListener({ r ->
+                val img = runCatching { r.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
+                if (!got.isCompleted) got.complete(runCatching { Shots.toBitmap(img) }.getOrNull())
+                img.close()
+            }, main)
+            bubble?.hideForShot(true)
+            delay(90)
+            try {
+                v.surface = reader.surface
+                withTimeoutOrNull(1200) { got.await() }
+            } finally {
+                runCatching { v.surface = e.surface }
+                e.key()
+                bubble?.hideForShot(false)
+            }
+            val bmp = if (got.isCompleted) got.await() else null
+            reader.close()
+            shooting = false
+            if (bmp == null) { toast(getString(R.string.err_shot)); return@launch }
+            val uri = withContext(Dispatchers.IO) { runCatching { Storage.saveBitmap(this@CaptureService, p, bmp) }.getOrNull() }
+            bmp.recycle()
+            if (uri != null) {
+                Rec.set(null) { it.copy(lastShot = uri) }
+                toast(getString(R.string.shot_saved))
+            } else toast(getString(R.string.err_shot))
+        }
+    }
+
+    // ---------------- stop ----------------
+
+    private fun stopRecording() {
+        if (stopping) return
+        // The engine is being opened: stopping now would race it, so the stop waits until it is up.
+        if (Rec.state.value.phase == Phase.STARTING && startJob?.isActive == true) { stopAsked = true; return }
+        stopping = true
+        startJob?.cancel()
+        limitJob?.cancel()
+        Rec.set(this) { it.copy(phase = Phase.STOPPING) }
+        removeExtras()
+        val e = engine
+        val o = out
+        val v = vd
+        val mp = projection
+        vd = null; engine = null; out = null; projection = null
+        lifecycleScope.launch {
+            var saved: Uri? = null
+            val elapsed = Rec.state.value.elapsed()
+            withContext(Dispatchers.IO) {
+                runCatching { v?.release() }
+                val ok = runCatching { e?.stop() ?: false }.onFailure { Crash.note(this@CaptureService, "engine stop", it) }.getOrDefault(false)
+                runCatching { mp?.unregisterCallback(projectionCallback) }
+                runCatching { mp?.stop() }
+                if (o != null) {
+                    if (ok) saved = runCatching { o.commit() }.getOrNull() else o.discard()
+                }
+            }
+            val error = when {
+                saved != null -> null
+                e == null -> Rec.state.value.error
+                else -> getString(R.string.err_empty)
+            }
+            Rec.set(this@CaptureService) { RecState(lastSaved = saved ?: it.lastSaved, lastShot = it.lastShot, error = error) }
+            saved?.let { Done.video(this@CaptureService, it, elapsed) }
+            if (saved == null && error != null && e != null) toast(error)
+            ServiceCompat.stopForeground(this@CaptureService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun removeExtras() {
+        countdown?.hide(); countdown = null
+        bubble?.hide(); bubble = null
+        draw?.hide(); draw = null
+        cam?.hide(); cam = null
+        screenReceiver?.let { runCatching { unregisterReceiver(it) } }; screenReceiver = null
+        shake?.let { getSystemService(SensorManager::class.java).unregisterListener(it) }; shake = null
+    }
+
+    private fun fail(msg: String) {
+        Log.w(TAG, "fail: $msg")
+        val mp = projection
+        projection = null
+        runCatching { vd?.release() }; vd = null
+        runCatching { engine?.release() }; engine = null
+        out?.discard(); out = null
+        removeExtras()
+        runCatching { mp?.unregisterCallback(projectionCallback) }
+        runCatching { mp?.stop() }
+        Rec.set(this) { RecState(lastSaved = it.lastSaved, lastShot = it.lastShot, error = msg) }
+        toast(msg)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    // ---------------- screenshot ----------------
+
+    private var shotReader: ImageReader? = null
+
+    private fun shoot() {
+        val (w, h, dpi) = screen()
+        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
+        shotReader = reader
+        val latest = arrayOfNulls<android.media.Image>(1)
+        reader.setOnImageAvailableListener({ r ->
+            val img = runCatching { r.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
+            latest[0]?.close()
+            latest[0] = img
+        }, main)
+        vd = runCatching { projection!!.createVirtualDisplay("Recora shot", w, h, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.surface, null, main) }
+            .onFailure { Crash.note(this, "shot display", it) }.getOrNull()
+        if (vd == null) { fail(getString(R.string.err_shot)); return }
+        lifecycleScope.launch {
+            // The system's question slides away first; then the latest frame is the screen as the person sees it.
+            delay(650)
+            var waited = 0
+            while (latest[0] == null && waited < 2000) { delay(100); waited += 100 }
+            val img = latest[0]
+            latest[0] = null
+            val bmp = img?.let { runCatching { Shots.toBitmap(it) }.getOrNull() }
+            img?.close()
+            val uri = if (bmp != null) withContext(Dispatchers.IO) { runCatching { Storage.saveBitmap(this@CaptureService, p, bmp) }.onFailure { Crash.note(this@CaptureService, "save shot", it) }.getOrNull() } else null
+            if (uri != null) {
+                Rec.set(null) { it.copy(lastShot = uri) }
+                Done.shot(this@CaptureService, uri, bmp)
+            } else toast(getString(R.string.err_shot))
+            bmp?.recycle()
+            finishShot()
+        }
+    }
+
+    private fun finishShot() {
+        if (stopping) return
+        stopping = true
+        val mp = projection
+        projection = null
+        runCatching { vd?.release() }; vd = null
+        runCatching { shotReader?.close() }; shotReader = null
+        runCatching { mp?.unregisterCallback(projectionCallback) }
+        runCatching { mp?.stop() }
+        Rec.set(this) { RecState(lastSaved = it.lastSaved, lastShot = it.lastShot) }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    // ---------------- notification ----------------
+
+    private fun open(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    private fun act(action: String, req: Int): PendingIntent =
+        PendingIntent.getService(this, req, Intent(this, CaptureService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun notification(title: String, text: String?): Notification =
+        NotificationCompat.Builder(this, App.CH_REC)
+            .setSmallIcon(R.drawable.ic_stat_rec)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open())
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(R.drawable.ic_stop, getString(R.string.stop), act(ACTION_STOP, 1))
+            .build()
+
+    private fun recNotification(): Notification {
+        val s = Rec.state.value
+        val paused = s.phase == Phase.PAUSED
+        val b = NotificationCompat.Builder(this, App.CH_REC)
+            .setSmallIcon(R.drawable.ic_stat_rec)
+            .setContentTitle(getString(if (paused) R.string.n_paused else R.string.n_recording))
+            .setContentText(if (paused) getString(R.string.n_paused_text, Rec.clock(s.elapsed())) else getString(R.string.n_recording_text))
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open())
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setShowWhen(true)
+            .setWhen(System.currentTimeMillis() - s.elapsed())
+            .setUsesChronometer(!paused)
+        if (engine !is RecorderEngine || Build.VERSION.SDK_INT >= 24) {
+            if (paused) b.addAction(R.drawable.ic_play, getString(R.string.resume), act(ACTION_RESUME, 2))
+            else b.addAction(R.drawable.ic_pause, getString(R.string.pause), act(ACTION_PAUSE, 3))
+        }
+        b.addAction(R.drawable.ic_shot, getString(R.string.screenshot), act(ACTION_SHOT, 4))
+        b.addAction(R.drawable.ic_stop, getString(R.string.stop), act(ACTION_STOP, 1))
+        return b.build()
+    }
+
+    private fun notify(n: Notification) {
+        runCatching { getSystemService(NotificationManager::class.java).notify(NID, n) }
+    }
+
+    private fun toast(msg: String) = main.post { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+
+    override fun onDestroy() {
+        removeExtras()
+        if (projection != null) {
+            runCatching { vd?.release() }
+            runCatching { engine?.release() }
+            out?.discard()
+            runCatching { projection?.stop() }
+            Rec.set(this) { RecState(lastSaved = it.lastSaved, lastShot = it.lastShot) }
+        }
+        super.onDestroy()
+    }
+}

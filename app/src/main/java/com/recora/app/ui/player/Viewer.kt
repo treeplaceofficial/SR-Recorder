@@ -1,0 +1,252 @@
+package com.recora.app.ui.player
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.recora.app.App
+import com.recora.app.R
+import com.recora.app.media.Item
+import com.recora.app.media.Trimmer
+import com.recora.app.ui.Lib
+import com.recora.app.ui.fmtDur
+import com.recora.app.ui.library.Actions
+import com.recora.app.ui.library.RenameDialog
+import com.recora.app.ui.library.rememberDeleter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** A recording with a player and trimming, or a screenshot that can be zoomed. */
+@Composable
+fun Viewer(item: Item, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val delete = rememberDeleter(onClose)
+    var renaming by remember { mutableStateOf(false) }
+    Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            if (item.video) VideoPart(item) else ImagePart(item)
+            Row(
+                Modifier.fillMaxWidth().background(Color(0x66000000)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
+                Text(item.name, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                val ctx = LocalContext.current
+                IconButton(onClick = { Actions.share(ctx, item) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = Color.White) }
+                IconButton(onClick = { renaming = true }) { Icon(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.rename), tint = Color.White) }
+                IconButton(onClick = { delete(item) }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = Color.White) }
+            }
+        }
+    }
+    if (renaming) RenameDialog(item) { renaming = false }
+}
+
+@Composable
+private fun ImagePart(item: Item) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, item.uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                // Large screenshots are shown at most twice the screen width.
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                ctx.contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+                var s = 1
+                val max = ctx.resources.displayMetrics.widthPixels * 2
+                while (o.outWidth / (s * 2) >= max) s *= 2
+                ctx.contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = s }) }
+            }.getOrNull()
+        }
+    }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var ox by remember { mutableFloatStateOf(0f) }
+    var oy by remember { mutableFloatStateOf(0f) }
+    Box(
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    scale = (scale * zoom).coerceIn(1f, 6f)
+                    if (scale == 1f) { ox = 0f; oy = 0f } else { ox += pan.x; oy += pan.y }
+                }
+            }
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (scale > 1f) { scale = 1f; ox = 0f; oy = 0f } else scale = 2.5f }) },
+        contentAlignment = Alignment.Center,
+    ) {
+        bmp?.let {
+            Image(it.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = scale; scaleY = scale; translationX = ox; translationY = oy
+            })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun VideoPart(item: Item) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val player = remember {
+        ExoPlayer.Builder(ctx).build().apply {
+            setMediaItem(MediaItem.fromUri(item.uri))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    var duration by remember { mutableLongStateOf(item.duration) }
+    var trimming by remember { mutableStateOf(false) }
+    var range by remember { mutableStateOf(0f..1f) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY && player.duration > 0) duration = player.duration
+            }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+    // While trimming, the player plays only the chosen piece.
+    LaunchedEffect(trimming, range, duration) {
+        if (!trimming || duration <= 0) return@LaunchedEffect
+        while (true) {
+            val end = (range.endInclusive * duration).toLong()
+            val start = (range.start * duration).toLong()
+            if (!dragging && (player.currentPosition >= end || player.currentPosition < start - 300)) player.seekTo(start)
+            delay(120)
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { c -> PlayerView(c).apply { this.player = player; setShowNextButton(false); setShowPreviousButton(false); setBackgroundColor(android.graphics.Color.BLACK) } },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                AnimatedVisibility(trimming, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Column {
+                        Row {
+                            Text(fmtDur((range.start * duration).toLong()), style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.weight(1f))
+                            Text(stringResource(R.string.piece, fmtDur(((range.endInclusive - range.start) * duration).toLong())), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.weight(1f))
+                            Text(fmtDur((range.endInclusive * duration).toLong()), style = MaterialTheme.typography.labelLarge)
+                        }
+                        RangeSlider(
+                            value = range,
+                            onValueChange = { r ->
+                                val moveEnd = r.endInclusive != range.endInclusive
+                                range = r
+                                dragging = true
+                                if (duration > 0) player.seekTo(((if (moveEnd) r.endInclusive else r.start) * duration).toLong())
+                            },
+                            onValueChangeFinished = { dragging = false; if (duration > 0) player.seekTo((range.start * duration).toLong()) },
+                            enabled = !busy,
+                        )
+                        if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                        Text(stringResource(R.string.trim_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!trimming) {
+                        OutlinedButton(onClick = { trimming = true; range = 0f..1f }, enabled = duration > 0) {
+                            Icon(Icons.Rounded.ContentCut, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.trim))
+                        }
+                    } else {
+                        OutlinedButton(onClick = { trimming = false }, enabled = !busy) { Text(stringResource(R.string.cancel)) }
+                        Button(
+                            enabled = !busy && duration > 0 && range.endInclusive - range.start > 0.002f,
+                            onClick = {
+                                busy = true; progress = 0f
+                                player.pause()
+                                val from = (range.start * duration).toLong()
+                                val to = (range.endInclusive * duration).toLong()
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) {
+                                        runCatching { Trimmer.cut(ctx, App.app.settings.now(), item, from, to) { progress = it } }
+                                    }
+                                    busy = false
+                                    if (r.isSuccess) {
+                                        trimming = false
+                                        Toast.makeText(ctx, R.string.trim_saved, Toast.LENGTH_SHORT).show()
+                                        Lib.refresh(ctx)
+                                    } else Toast.makeText(ctx, ctx.getString(R.string.err_trim, r.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
+                                }
+                            },
+                        ) { Text(stringResource(R.string.save_piece)) }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="movies" path="Movies/Recora/"/>
+    <external-files-path name="pictures" path="Pictures/Recora/"/>
+    <external-path name="shared" path="Movies/Recora/"/>
+    <external-path name="shared_pictures" path="Pictures/Recora/"/>
+</paths>
