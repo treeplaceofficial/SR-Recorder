@@ -82,12 +82,19 @@ class DrawLayer(private val ctx: Context, p: Prefs, private val onClose: () -> U
 
     init {
         root.addView(canvas, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // One row on wide screens; on a narrow phone the colors and the tools take a row each.
+        val (screenW, _) = Overlay.screen(ctx)
+        val narrow = screenW < d(470f)
         val bar = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
             background = Overlay.round(0xE61F2023.toInt(), d(26f).toFloat(), d(1f), 0x33FFFFFF)
             setPadding(d(6f), d(4f), d(6f), d(4f))
         }
+        val row1 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val row2 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(row1)
+        bar.addView(row2)
         for (c in colors) {
             val sw = View(ctx).apply {
                 background = Overlay.round(c, d(14f).toFloat(), d(2f), if (c == canvas.color) Color.WHITE else 0x55FFFFFF)
@@ -95,7 +102,7 @@ class DrawLayer(private val ctx: Context, p: Prefs, private val onClose: () -> U
                 contentDescription = ctx.getString(R.string.color)
             }
             swatches += sw
-            bar.addView(sw, LinearLayout.LayoutParams(d(28f), d(28f)).apply { setMargins(d(4f), d(4f), d(4f), d(4f)) })
+            row1.addView(sw, LinearLayout.LayoutParams(d(30f), d(30f)).apply { setMargins(d(5f), d(5f), d(5f), d(5f)) })
         }
         val size = Overlay.icon(ctx, R.drawable.ic_line, d(40f), Color.WHITE, 0x2EFFFFFF) {}
         size.setOnClickListener {
@@ -106,10 +113,10 @@ class DrawLayer(private val ctx: Context, p: Prefs, private val onClose: () -> U
         }
         size.contentDescription = ctx.getString(R.string.pen_size)
         size.scaleX = 0.7f + widths.indexOf(penWidth).coerceAtLeast(0) * 0.15f; size.scaleY = size.scaleX
-        bar.addView(size)
-        bar.addView(Overlay.icon(ctx, R.drawable.ic_undo, d(40f), Color.WHITE, 0x2EFFFFFF) { canvas.undo() }.apply { contentDescription = ctx.getString(R.string.undo) })
-        bar.addView(Overlay.icon(ctx, R.drawable.ic_delete, d(40f), Color.WHITE, 0x2EFFFFFF) { canvas.clear() }.apply { contentDescription = ctx.getString(R.string.clear) })
-        bar.addView(Overlay.icon(ctx, R.drawable.ic_close, d(40f), Color.WHITE, 0xFFFF3B30.toInt()) { onClose() }.apply { contentDescription = ctx.getString(R.string.close) })
+        row2.addView(size)
+        row2.addView(Overlay.icon(ctx, R.drawable.ic_undo, d(40f), Color.WHITE, 0x2EFFFFFF) { canvas.undo() }.apply { contentDescription = ctx.getString(R.string.undo) })
+        row2.addView(Overlay.icon(ctx, R.drawable.ic_delete, d(40f), Color.WHITE, 0x2EFFFFFF) { canvas.clear() }.apply { contentDescription = ctx.getString(R.string.clear) })
+        row2.addView(Overlay.icon(ctx, R.drawable.ic_close, d(40f), Color.WHITE, 0xFFFF3B30.toInt()) { onClose() }.apply { contentDescription = ctx.getString(R.string.close) })
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             topMargin = d(40f)

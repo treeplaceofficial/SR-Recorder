@@ -253,7 +253,7 @@ private fun RecordCard(s: com.recora.app.rec.RecState, p: Prefs) {
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(s.phase) {
-        while (s.recording) { now = SystemClock.elapsedRealtime(); delay(200) }
+        while (s.recording) { now = SystemClock.elapsedRealtime(); delay(500) }
     }
     val rec = s.recording || s.phase == Phase.COUNTDOWN || s.phase == Phase.STARTING
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -278,6 +278,7 @@ private fun RecordCard(s: com.recora.app.rec.RecState, p: Prefs) {
                     Phase.PAUSED -> R.string.n_paused
                     Phase.COUNTDOWN -> R.string.starting_soon
                     Phase.STOPPING -> R.string.saving_text
+                    Phase.STARTING -> R.string.n_preparing
                     else -> R.string.n_recording
                 }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {

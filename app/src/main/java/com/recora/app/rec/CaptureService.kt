@@ -346,7 +346,7 @@ class CaptureService : LifecycleService() {
             delay(90)
             try {
                 v.surface = reader.surface
-                withTimeoutOrNull(1200) { got.await() }
+                withTimeoutOrNull(2500) { got.await() }
             } finally {
                 runCatching { v.surface = e.surface }
                 e.key()
@@ -355,7 +355,7 @@ class CaptureService : LifecycleService() {
             val bmp = if (got.isCompleted) got.await() else null
             reader.close()
             shooting = false
-            if (bmp == null) { toast(getString(R.string.err_shot)); return@launch }
+            if (bmp == null) { Log.w(TAG, "no frame for the screenshot"); toast(getString(R.string.err_shot)); return@launch }
             val uri = withContext(Dispatchers.IO) { runCatching { Storage.saveBitmap(this@CaptureService, p, bmp) }.getOrNull() }
             bmp.recycle()
             if (uri != null) {
@@ -386,11 +386,18 @@ class CaptureService : LifecycleService() {
             val elapsed = Rec.state.value.elapsed()
             withContext(Dispatchers.IO) {
                 runCatching { v?.release() }
-                val ok = runCatching { e?.stop() ?: false }.onFailure { Crash.note(this@CaptureService, "engine stop", it) }.getOrDefault(false)
+                // The encoder is closed on its own thread: a media service that hangs must not keep the session forever.
+                val done = CompletableDeferred<Boolean>()
+                Thread({
+                    done.complete(runCatching { e?.stop() ?: false }.onFailure { Crash.note(this@CaptureService, "engine stop", it) }.getOrDefault(false))
+                }, "rec-stop").start()
+                val ok = withTimeoutOrNull(25_000) { done.await() } ?: false.also { Log.w(TAG, "the encoder did not stop in time") }
                 runCatching { mp?.unregisterCallback(projectionCallback) }
                 runCatching { mp?.stop() }
                 if (o != null) {
-                    if (ok) saved = runCatching { o.commit() }.getOrNull() else o.discard()
+                    val good = ok && o.playable()
+                    if (ok && !good) Log.w(TAG, "the file does not open as a video: dropped")
+                    if (good) saved = runCatching { o.commit() }.getOrNull() else o.discard()
                 }
             }
             val error = when {

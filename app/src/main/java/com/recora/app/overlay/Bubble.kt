@@ -87,6 +87,8 @@ class Bubble private constructor(
         textSize = 14f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         fontFeatureSettings = "tnum"
+        isSingleLine = true
+        maxLines = 1
     }
     private val panel = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -101,6 +103,8 @@ class Bubble private constructor(
     private var lastTouch = System.currentTimeMillis()
     private var blink = false
     private var panelLeft = false
+    /** Where the pill itself stands (left edge, px); the window moves around it when the row opens. */
+    private var pillX = 0
 
     init {
         if (label != null) {
@@ -129,7 +133,7 @@ class Bubble private constructor(
                     else -> 0.35f
                 }
             }
-            if (expanded) fill()
+            if (expanded && sign() != filled) fill()
             if (!expanded && System.currentTimeMillis() - lastTouch > 3000 && root.alpha > 0.6f) root.animate().alpha(0.55f).setDuration(400).start()
             main.postDelayed(this, 500)
         }
@@ -141,6 +145,7 @@ class Bubble private constructor(
         root.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val (sw, sh) = Overlay.screen(ctx)
         lp.x = (p.bubbleX * (sw - root.measuredWidth)).toInt().coerceIn(0, (sw - root.measuredWidth).coerceAtLeast(0))
+        pillX = lp.x
         lp.y = (p.bubbleY * (sh - root.measuredHeight)).toInt().coerceIn(0, (sh - root.measuredHeight).coerceAtLeast(0))
         shown = Overlay.add(wm, root, lp)
         if (shown) {
@@ -168,13 +173,30 @@ class Bubble private constructor(
         root.visibility = if (hide) View.INVISIBLE else View.VISIBLE
     }
 
+    private var filled = ""
+    private var size = 0
+
+    private fun sign() = buttons().joinToString { "${it.icon}:${it.bg}" }
+
+    /** Buttons as large as fit next to the pill on this screen (never smaller than a finger needs). */
+    private fun fit(): Int {
+        val (sw, _) = Overlay.screen(ctx)
+        val pillW = pill.measuredWidth
+        val room = sw - pillW - d(6f) - d(8f)
+        val n = buttons().size.coerceAtLeast(1)
+        return (room / (n * 1.2f)).toInt().coerceIn(d(34f), d(44f))
+    }
+
     private fun fill() {
         panel.removeAllViews()
-        for (b in buttons()) {
-            panel.addView(Overlay.icon(ctx, b.icon, d(42f), Color.WHITE, b.bg) {
+        if (size == 0) size = fit()
+        val list = buttons()
+        filled = list.joinToString { "${it.icon}:${it.bg}" }
+        for (b in list) {
+            panel.addView(Overlay.icon(ctx, b.icon, size, Color.WHITE, b.bg) {
                 wake()
                 b.action()
-                if (b.icon == R.drawable.ic_stop || label == null) collapse() else main.postDelayed({ if (expanded) fill() }, 250)
+                if (b.icon == R.drawable.ic_stop || label == null) collapse()
             }.apply { contentDescription = ctx.getString(b.desc) })
         }
     }
@@ -182,10 +204,24 @@ class Bubble private constructor(
     private fun expand() {
         if (expanded) return
         expanded = true
+        val pillW0 = pill.width.takeIf { it > 0 } ?: pill.measuredWidth
+        // Open, the pill folds to its dot: the controls get the room, the time stays in the notification.
+        if (label != null) { text.visibility = View.GONE; (dot.layoutParams as LinearLayout.LayoutParams).marginEnd = 0; pill.setPadding(0, 0, 0, 0) }
+        pill.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        size = fit()
         fill()
+        // Shrink the buttons until the row and the pill fit on this screen together.
+        val (sw0, _) = Overlay.screen(ctx)
+        val pillOpen = pill.measuredWidth
+        while (size > d(30f)) {
+            panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            if (panel.measuredWidth + d(6f) + pillOpen <= sw0 - d(4f)) break
+            size -= d(2f)
+            fill()
+        }
         val (sw, _) = Overlay.screen(ctx)
-        val pillW = pill.width.takeIf { it > 0 } ?: pill.measuredWidth
-        panelLeft = lp.x + pillW / 2 > sw / 2
+        val pillW = pill.measuredWidth
+        panelLeft = pillX + pillW0 / 2 > sw / 2
         root.removeView(panel)
         val plp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             if (panelLeft) marginEnd = d(6f) else marginStart = d(6f)
@@ -193,10 +229,9 @@ class Bubble private constructor(
         if (panelLeft) root.addView(panel, 0, plp) else root.addView(panel, plp)
         panel.visibility = View.VISIBLE
         panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        if (panelLeft) {
-            lp.x = (lp.x - panel.measuredWidth - d(6f)).coerceAtLeast(0)
-            runCatching { wm.updateViewLayout(root, lp) }
-        }
+        val total = panel.measuredWidth + d(6f) + pillW
+        lp.x = (if (panelLeft) pillX + pillW0 - total else pillX).coerceIn(0, (sw - total).coerceAtLeast(0))
+        runCatching { wm.updateViewLayout(root, lp) }
         panel.alpha = 0f
         panel.translationX = if (panelLeft) d(16f).toFloat() else -d(16f).toFloat()
         panel.animate().alpha(1f).translationX(0f).setDuration(180).start()
@@ -205,12 +240,10 @@ class Bubble private constructor(
     private fun collapse() {
         if (!expanded) return
         expanded = false
-        val w = panel.width + d(6f)
         panel.visibility = View.GONE
-        if (panelLeft) {
-            lp.x += w
-            runCatching { wm.updateViewLayout(root, lp) }
-        }
+        if (label != null) { text.visibility = View.VISIBLE; (dot.layoutParams as LinearLayout.LayoutParams).marginEnd = d(8f); pill.setPadding(d(14f), 0, d(16f), 0) }
+        lp.x = pillX
+        runCatching { wm.updateViewLayout(root, lp) }
     }
 
     private fun wake() {
@@ -238,7 +271,7 @@ class Bubble private constructor(
                     val my = e.rawY - dy
                     if (!drag && hypot(mx, my) > slop) {
                         drag = true
-                        if (expanded) { collapse(); sx = lp.x }
+                        if (expanded) { collapse(); sx = pillX }
                     }
                     if (drag) {
                         lp.x = (sx + mx).toInt()
@@ -262,6 +295,7 @@ class Bubble private constructor(
         val h = root.height
         val toX = if (lp.x + w / 2 < sw / 2) 0 else sw - w
         val fromX = lp.x
+        pillX = toX
         lp.y = lp.y.coerceIn(0, (sh - h).coerceAtLeast(0))
         ValueAnimator.ofInt(fromX, toX).apply {
             duration = (120 + abs(toX - fromX) / 6).toLong().coerceAtMost(320)

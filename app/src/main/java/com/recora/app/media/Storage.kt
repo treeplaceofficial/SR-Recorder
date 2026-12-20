@@ -76,6 +76,15 @@ object Storage {
             }
         }
 
+        /** The file opens as a video with at least one track: a recorder that died mid-way leaves no index. */
+        fun playable(): Boolean = runCatching {
+            val ex = android.media.MediaExtractor()
+            try {
+                ex.setDataSource(pfd.fileDescriptor)
+                ex.trackCount > 0
+            } finally { ex.release() }
+        }.getOrDefault(false)
+
         fun discard() {
             if (done) return
             done = true

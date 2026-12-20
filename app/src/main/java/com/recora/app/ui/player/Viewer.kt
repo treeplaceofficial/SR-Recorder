@@ -89,19 +89,30 @@ fun Viewer(item: Item, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val delete = rememberDeleter(onClose)
     var renaming by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val bar: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().background(Color(0x66000000)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
+            Text(item.name, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            IconButton(onClick = { Actions.share(ctx, item) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = Color.White) }
+            IconButton(onClick = { renaming = true }) { Icon(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.rename), tint = Color.White) }
+            IconButton(onClick = { delete(item) }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = Color.White) }
+        }
+    }
     Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
-            if (item.video) VideoPart(item) else ImagePart(item)
-            Row(
-                Modifier.fillMaxWidth().background(Color(0x66000000)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
-                Text(item.name, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                val ctx = LocalContext.current
-                IconButton(onClick = { Actions.share(ctx, item) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = Color.White) }
-                IconButton(onClick = { renaming = true }) { Icon(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.rename), tint = Color.White) }
-                IconButton(onClick = { delete(item) }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = Color.White) }
+        if (item.video) {
+            // The picture stands below the bar, so nothing of the recording hides under it.
+            Column(Modifier.fillMaxSize()) {
+                bar()
+                VideoPart(item, Modifier.weight(1f))
+            }
+        } else {
+            Box(Modifier.fillMaxSize()) {
+                ImagePart(item)
+                bar()
             }
         }
     }
@@ -148,7 +159,7 @@ private fun ImagePart(item: Item) {
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun VideoPart(item: Item) {
+private fun VideoPart(item: Item, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val player = remember {
@@ -185,7 +196,7 @@ private fun VideoPart(item: Item) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
         AndroidView(
             factory = { c -> PlayerView(c).apply { this.player = player; setShowNextButton(false); setShowPreviousButton(false); setBackgroundColor(android.graphics.Color.BLACK) } },
             modifier = Modifier.weight(1f).fillMaxWidth(),

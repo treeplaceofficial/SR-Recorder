@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -39,8 +40,8 @@ class AudioCapture(
 
     private val rate = p.sampleRate
     private val channels = if (p.stereo) 2 else 1
-    private var mic: AudioRecord? = null
-    private var inner: AudioRecord? = null
+    @Volatile private var mic: AudioRecord? = null
+    @Volatile private var inner: AudioRecord? = null
     private var enc: MediaCodec? = null
     private var thread: Thread? = null
     @Volatile private var running = false
@@ -59,7 +60,8 @@ class AudioCapture(
 
     private fun bufSize(): Int {
         val min = AudioRecord.getMinBufferSize(rate, if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        return maxOf(if (min > 0) min * 2 else 8192, 1024 * channels * 2 * 4)
+        // Half a second of room: a busy phone may be late to read without losing sound.
+        return maxOf(if (min > 0) min * 2 else 8192, rate * channels * 2 / 2)
     }
 
     /** Opens what can be opened. False when there is no sound at all. */
@@ -70,23 +72,11 @@ class AudioCapture(
             return false
         }
         if (p.needsMic) {
-            mic = runCatching {
-                AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC).setAudioFormat(format()).setBufferSizeInBytes(bufSize()).build()
-                    .takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: error("mic not initialized")
-            }.onFailure { Log.w(TAG, "mic", it) }.getOrNull()
+            mic = openMic()
             if (mic == null) note = NOTE_NO_MIC
         }
         if (p.needsInner) {
-            val mp = projection
-            inner = if (Build.VERSION.SDK_INT >= 29 && mp != null) runCatching {
-                val cfg = AudioPlaybackCaptureConfiguration.Builder(mp)
-                    .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-                    .addMatchingUsage(AudioAttributes.USAGE_GAME)
-                    .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                    .build()
-                AudioRecord.Builder().setAudioFormat(format()).setBufferSizeInBytes(bufSize()).setAudioPlaybackCaptureConfig(cfg).build()
-                    .takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: error("inner not initialized")
-            }.onFailure { Log.w(TAG, "inner", it) }.getOrNull() else null
+            inner = openInner()
             if (inner == null) note = NOTE_NO_INNER
         }
         if (mic == null && inner == null) return false
@@ -121,6 +111,9 @@ class AudioCapture(
         val micGain = p.micBoost / 100f
         var anchor = -1L
         var since = 0L
+        var framesRead = 0L
+        var lastPts = -1L
+        val stamp = AudioTimestamp()
         val info = MediaCodec.BufferInfo()
         try {
             while (running) {
@@ -129,7 +122,7 @@ class AudioCapture(
                 val i = inner
                 if (m != null) {
                     got = m.read(a, 0, n)
-                    if (got <= 0) { if (got < 0) Thread.sleep(5); continue }
+                    if (got <= 0) { if (got < 0) broken(got, true); continue }
                     if (i != null) {
                         // The inner sound may come in bursts or not at all when nothing plays: never wait for it.
                         val room = fifo.size - fifoLen
@@ -145,14 +138,25 @@ class AudioCapture(
                     } else Mix.gain(a, got, micGain)
                 } else if (i != null) {
                     got = i.read(a, 0, n)
-                    if (got <= 0) { if (got < 0) Thread.sleep(5); continue }
+                    if (got <= 0) { if (got < 0) broken(got, false); continue }
                 } else break
+                val count = got / channels
+                if (restarted) { restarted = false; framesRead = 0; anchor = -1 }
+                val first = framesRead
+                framesRead += count
                 if (clock.paused) { anchor = -1; drain(e, info, false); continue }
                 val nowUs = System.nanoTime() / 1000
-                val count = got / channels
-                if (anchor < 0) { anchor = nowUs - count * 1_000_000L / rate; since = 0 }
-                val pts = anchor + since * 1_000_000L / rate
+                // The system says when a frame was heard; that time is on the same clock as the picture.
+                val src = m ?: i
+                var pts = if (src != null && src.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS && stamp.nanoTime > 0) {
+                    (stamp.nanoTime + (first - stamp.framePosition) * 1_000_000_000L / rate) / 1000
+                } else {
+                    if (anchor < 0) { anchor = nowUs - count * 1_000_000L / rate; since = 0 }
+                    anchor + since * 1_000_000L / rate
+                }
                 since += count
+                if (pts <= lastPts) pts = lastPts + 1
+                lastPts = pts
                 feed(e, a, got, pts)
                 drain(e, info, false)
             }
@@ -167,12 +171,56 @@ class AudioCapture(
         }
     }
 
+    private var errors = 0
+    private var restarted = false
+
+    /** A read failed: wait, and when the sound service has restarted (dead object), open the source again. */
+    private fun broken(code: Int, isMic: Boolean) {
+        if (errors++ % 50 == 0) Log.w(TAG, "read error $code (mic=$isMic), $errors so far")
+        Thread.sleep(20)
+        if (code != AudioRecord.ERROR_DEAD_OBJECT || errors % 25 != 0) return
+        runCatching {
+            val old = if (isMic) mic else inner
+            runCatching { old?.stop() }; runCatching { old?.release() }
+            val fresh = if (isMic) openMic() else openInner()
+            fresh?.startRecording()
+            if (isMic) mic = fresh else inner = fresh
+            restarted = true
+            Log.i(TAG, "reopened ${if (isMic) "mic" else "inner"}: ${fresh != null}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openMic(): AudioRecord? = runCatching {
+        AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC).setAudioFormat(format()).setBufferSizeInBytes(bufSize()).build()
+            .takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: error("mic not initialized")
+    }.onFailure { Log.w(TAG, "mic", it) }.getOrNull()
+
+    @SuppressLint("MissingPermission")
+    private fun openInner(): AudioRecord? {
+        val mp = projection
+        if (Build.VERSION.SDK_INT < 29 || mp == null) return null
+        return runCatching {
+            val cfg = AudioPlaybackCaptureConfiguration.Builder(mp)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            AudioRecord.Builder().setAudioFormat(format()).setBufferSizeInBytes(bufSize()).setAudioPlaybackCaptureConfig(cfg).build()
+                .takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: error("inner not initialized")
+        }.onFailure { Log.w(TAG, "inner", it) }.getOrNull()
+    }
+
     private fun feed(e: MediaCodec, pcm: ShortArray, count: Int, ptsUs: Long) {
         var off = 0
         var pts = ptsUs
+        var tries = 0
         while (off < count) {
-            val idx = e.dequeueInputBuffer(20_000)
-            if (idx < 0) return // the encoder is behind: drop this piece rather than stall the microphone
+            val idx = e.dequeueInputBuffer(25_000)
+            if (idx < 0) {
+                // The encoder is behind: wait a little (the recorder holds half a second), then let this piece go.
+                if (++tries < 8) continue else return
+            }
             val buf = e.getInputBuffer(idx) ?: return
             buf.clear()
             val shorts = minOf(count - off, buf.capacity() / 2)
