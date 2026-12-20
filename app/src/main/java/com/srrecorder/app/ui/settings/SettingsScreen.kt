@@ -1,0 +1,564 @@
+package com.srrecorder.app.ui.settings
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaFormat
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.BrandingWatermark
+import androidx.compose.material.icons.outlined.CallSplit
+import androidx.compose.material.icons.outlined.CameraFront
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.CropSquare
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FormatColorFill
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicExternalOn
+import androidx.compose.material.icons.outlined.MobileOff
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Opacity
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.SaveAs
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.ScreenshotMonitor
+import androidx.compose.material.icons.outlined.SpeakerGroup
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material.icons.outlined.VideoSettings
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.srrecorder.app.R
+import com.srrecorder.app.core.Prefs
+import com.srrecorder.app.core.Settings as Store
+import com.srrecorder.app.media.Storage
+import com.srrecorder.app.rec.Watermark
+import com.srrecorder.app.rec.engine.Quality
+import com.srrecorder.app.overlay.Overlay
+import com.srrecorder.app.rec.BubbleService
+import com.srrecorder.app.rec.Rec
+import com.srrecorder.app.rec.engine.AudioCapture
+import com.srrecorder.app.rec.engine.Encoders
+import com.srrecorder.app.ui.ChoiceRow
+import com.srrecorder.app.ui.ColorDialog
+import com.srrecorder.app.ui.Gap
+import com.srrecorder.app.ui.Header
+import com.srrecorder.app.ui.ItemRow
+import com.srrecorder.app.ui.Lib
+import com.srrecorder.app.ui.SliderRow
+import com.srrecorder.app.ui.SwitchRow
+import com.srrecorder.app.ui.TextDialog
+import com.srrecorder.app.ui.TopBar
+import com.srrecorder.app.ui.openIntent
+import com.srrecorder.app.ui.openOverlaySettings
+import com.srrecorder.app.ui.plan
+import com.srrecorder.app.ui.prefs
+import com.srrecorder.app.ui.save
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val FPS = listOf(0, 15, 24, 25, 30, 48, 50, 60, 72, 90, 120, 144, 165, 240)
+private const val CUSTOM_BR = -2
+private val BITRATE = listOf(-1, 0, 1000, 2000, 4000, 6000, 8000, 10000, 12000, 16000, 20000, 25000, 30000, 40000, 50000, 60000, 80000, 100000, 120000, 150000, 200000, CUSTOM_BR)
+private val KEYS = listOf(1, 2, 3, 5)
+private val RATES = listOf(22050, 32000, 44100, 48000)
+private val ABR = listOf(64, 96, 128, 160, 192, 256, 320)
+private val RES_NAMES = mapOf(2160 to "2160p (4K)", 1440 to "1440p (2K)", 1080 to "1080p (Full HD)", 900 to "900p", 720 to "720p (HD)", 540 to "540p", 480 to "480p", 360 to "360p", 240 to "240p")
+private val ASPECT_NOTES = mapOf(1 to R.string.asp_vertical, 2 to R.string.asp_horizontal, 5 to R.string.asp_square, 6 to R.string.asp_insta, 10 to R.string.asp_cinema)
+private val COUNT = listOf(0, 3, 5, 10)
+private val LIMIT = listOf(0, 1, 5, 10, 15, 30, 60)
+private val SIZES = listOf(0, 500, 1000, 2000, 4000)
+private val PATTERNS = listOf("yyyy_MM_dd_HH_mm_ss", "yyyyMMdd_HHmmss", "yyyy-MM-dd_HH-mm-ss", "dd.MM.yyyy_HH.mm.ss")
+
+private const val MAIN = 0
+private const val MAGIC = 1
+private const val STOPPING = 2
+private const val LOGO = 3
+private const val BANNER = 4
+
+/** Changes a video value by hand: the profile becomes "own". */
+private fun own(change: (Prefs) -> Prefs) = save { change(it).copy(profile = 0) }
+
+@Composable
+fun SettingsScreen() {
+    var page by rememberSaveable { mutableIntStateOf(MAIN) }
+    BackHandler(page != MAIN) { page = MAIN }
+    val title = when (page) {
+        MAGIC -> R.string.magic
+        STOPPING -> R.string.stop_options
+        LOGO -> R.string.logo
+        BANNER -> R.string.banner
+        else -> R.string.tab_settings
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(stringResource(title), nav = if (page == MAIN) null else ({
+            IconButton(onClick = { page = MAIN }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+        }))
+        AnimatedContent(page, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "page") { pg ->
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+                when (pg) {
+                    MAGIC -> Magic()
+                    STOPPING -> Stopping()
+                    LOGO -> Logo()
+                    BANNER -> Banner()
+                    else -> Main { page = it }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Main(go: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    val p = prefs()
+    val busy = Rec.state.collectAsState().value.busy
+    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) runCatching {
+            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            save { it.copy(folder = uri.toString()) }
+            Lib.refresh(ctx)
+        }.onFailure { Toast.makeText(ctx, R.string.err_folder, Toast.LENGTH_SHORT).show() }
+    }
+    val plan = remember(p) { plan(ctx, p) }
+    var prefixEdit by remember { mutableStateOf(false) }
+    var sizeEdit by remember { mutableStateOf(false) }
+    var brEdit by remember { mutableStateOf(false) }
+
+    if (busy) Text(stringResource(R.string.settings_busy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+
+    Header(stringResource(R.string.h_control))
+    ChoiceRow(Icons.Outlined.Timer, stringResource(R.string.countdown), COUNT.map { if (it == 0) ctx.getString(R.string.off) else ctx.getString(R.string.seconds, it) }, COUNT.indexOf(p.countdown).coerceAtLeast(0),
+        sub = if (p.countdown == 0) ctx.getString(R.string.off) else ctx.getString(R.string.current, ctx.getString(R.string.seconds, p.countdown))) { i -> save { it.copy(countdown = COUNT[i]) } }
+    ChoiceRow(Icons.Outlined.Memory, stringResource(R.string.engine), listOf(ctx.getString(R.string.engine_codec), ctx.getString(R.string.engine_recorder)), p.engine,
+        sub = ctx.getString(if (p.engine == 0) R.string.engine_codec else R.string.engine_recorder) + if (p.engine == 1 && p.needsInner) "\n" + ctx.getString(R.string.engine_inner) else "") { i -> own { it.copy(engine = i) } }
+    ItemRow(Icons.Outlined.AutoFixHigh, stringResource(R.string.magic), stringResource(R.string.magic_sub), onClick = { go(MAGIC) })
+    ItemRow(Icons.Outlined.StopCircle, stringResource(R.string.stop_options), stringResource(R.string.stop_options_sub), onClick = { go(STOPPING) })
+    SwitchRow(Icons.Outlined.MobileOff, stringResource(R.string.pause_screen_off), null, p.screenOff == 1) { v -> save { it.copy(screenOff = if (v) 1 else 0) } }
+    SwitchRow(Icons.Outlined.TouchApp, stringResource(R.string.quick_btn), stringResource(R.string.quick_hint), p.quickBubble) { v ->
+        if (v && !Overlay.can(ctx)) { openOverlaySettings(ctx); return@SwitchRow }
+        save { it.copy(quickBubble = v) }
+        if (v) BubbleService.start(ctx) else BubbleService.stop(ctx)
+    }
+    ItemRow(Icons.Outlined.Gesture, stringResource(R.string.touches), stringResource(R.string.touches_hint), onClick = {
+        if (!openIntent(ctx, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) Toast.makeText(ctx, R.string.touches_off, Toast.LENGTH_LONG).show()
+    })
+
+    Gap()
+    Header(stringResource(R.string.h_video))
+    Summary(plan, p)
+    val profiles = listOf(R.string.prof_own, R.string.prof_stable, R.string.prof_balance, R.string.prof_max).map { ctx.getString(it) }
+    ChoiceRow(Icons.Outlined.HighQuality, stringResource(R.string.profile), profiles, p.profile.coerceIn(0, 3), sub = profiles[p.profile.coerceIn(0, 3)] + "\n" + ctx.getString(listOf(R.string.prof_own_sub, R.string.prof_stable_sub, R.string.prof_balance_sub, R.string.prof_max_sub)[p.profile.coerceIn(0, 3)])) { i ->
+        save { Store.profile(it, i) }
+    }
+    // Shape of the picture: the screen's own, a common format, or the person's own size.
+    val aspectNames = Quality.ASPECTS.mapIndexed { i, a ->
+        when {
+            i == 0 -> ctx.getString(R.string.aspect_screen)
+            i == Quality.CUSTOM -> ctx.getString(R.string.aspect_custom)
+            else -> "${a.first}:${a.second}" + (ASPECT_NOTES[i]?.let { " — " + ctx.getString(it) } ?: "")
+        }
+    }
+    ChoiceRow(Icons.Outlined.Crop, stringResource(R.string.aspect), aspectNames, p.aspect.coerceIn(0, Quality.CUSTOM),
+        sub = aspectNames[p.aspect.coerceIn(0, Quality.CUSTOM)] + " · ${plan.w}×${plan.h}") { i ->
+        save { it.copy(aspect = i) }
+        if (i == Quality.CUSTOM) sizeEdit = true
+    }
+    if (p.aspect != 0) ChoiceRow(Icons.Outlined.FitScreen, stringResource(R.string.fit_mode), listOf(ctx.getString(R.string.fit_crop), ctx.getString(R.string.fit_bars)), p.fit.coerceIn(0, 1),
+        sub = ctx.getString(if (p.fit == 0) R.string.fit_crop_sub else R.string.fit_bars_sub)) { i -> save { it.copy(fit = i) } }
+    if (p.aspect == Quality.CUSTOM) ItemRow(Icons.Outlined.AspectRatio, stringResource(R.string.custom_size), "${p.customW}×${p.customH}", onClick = { sizeEdit = true })
+    else {
+        val screen = remember { com.srrecorder.app.ui.screenSize(ctx) }
+        val resNames = Quality.SHORT_SIDES.map { r ->
+            val (w, h) = Quality.size(p.copy(resolution = r), screen.w, screen.h)
+            val name = if (r == 0) ctx.getString(R.string.res_native) else RES_NAMES[r] ?: "${r}p"
+            "$name — ${w}×$h" + if (minOf(w, h) > minOf(screen.w, screen.h) + 2) " · " + ctx.getString(R.string.res_up) else ""
+        }
+        ChoiceRow(Icons.Outlined.AspectRatio, stringResource(R.string.resolution), resNames, Quality.SHORT_SIDES.indexOf(p.resolution).coerceAtLeast(0),
+            sub = resNames[Quality.SHORT_SIDES.indexOf(p.resolution).coerceAtLeast(0)] + if (plan.q.upscaled || minOf(plan.w, plan.h) > minOf(screen.w, screen.h) + 2) "\n" + ctx.getString(R.string.res_up_sub) else "") { i ->
+            own { it.copy(resolution = Quality.SHORT_SIDES[i]) }
+        }
+    }
+    if (p.aspect == 0) ChoiceRow(Icons.Outlined.ScreenRotation, stringResource(R.string.orientation), listOf(ctx.getString(R.string.or_auto), ctx.getString(R.string.or_portrait), ctx.getString(R.string.or_landscape)), p.orientation) { i ->
+        save { it.copy(orientation = i) }
+    }
+    val hz = plan.hz
+    val fpsNames = FPS.map { f ->
+        if (f == 0) ctx.getString(R.string.fps_max, minOf(hz, plan.caps?.maxFps ?: hz))
+        else when {
+            f > hz + 1 -> ctx.getString(R.string.fps_screen, f, hz)
+            (plan.caps?.maxFps ?: 9999) < f -> ctx.getString(R.string.fps_no, f)
+            else -> "$f FPS"
+        }
+    }
+    val fpsSub = when {
+        p.fps == 0 -> ctx.getString(R.string.fps_sub_max)
+        p.fps > hz + 1 -> ctx.getString(R.string.fps_sub_screen, hz)
+        (plan.caps?.maxFps ?: 9999) < p.fps -> ctx.getString(R.string.fps_sub_no)
+        else -> ctx.getString(R.string.fps_sub_ok)
+    }
+    ChoiceRow(Icons.Outlined.Speed, stringResource(R.string.fps_t2, if (p.fps == 0) plan.fps else p.fps), fpsNames, FPS.indexOf(p.fps).coerceAtLeast(0), sub = fpsSub) { i -> own { it.copy(fps = FPS[i]) } }
+    val maxBr = plan.caps?.maxBitrate ?: Int.MAX_VALUE
+    val mb = { bps: Long -> String.format(Locale.US, if (bps < 10_000_000) "%.1f" else "%.0f", bps / 1e6) }
+    val brNames = BITRATE.map { k ->
+        when (k) {
+            -1 -> ctx.getString(R.string.br_max, mb(com.srrecorder.app.rec.engine.Geometry.autoBitrate(plan.w, plan.h, plan.fps, plan.hevc, max = true).toLong().coerceAtMost(maxBr.toLong())))
+            0 -> ctx.getString(R.string.br_auto, mb(com.srrecorder.app.rec.engine.Geometry.autoBitrate(plan.w, plan.h, plan.fps, plan.hevc).toLong().coerceAtMost(maxBr.toLong())))
+            CUSTOM_BR -> ctx.getString(R.string.br_custom)
+            else -> ctx.getString(R.string.mbps, k / 1000) + if (k * 1000L > maxBr) " — " + ctx.getString(R.string.br_over) else ""
+        }
+    }
+    val brIndex = BITRATE.indexOf(p.bitrate).let { if (it < 0) BITRATE.indexOf(CUSTOM_BR) else it }
+    ChoiceRow(Icons.Outlined.Tune, stringResource(R.string.bitrate_t, ctx.getString(R.string.mbps_s, mb(plan.videoBps))), brNames, brIndex,
+        disabled = BITRATE.indices.filter { BITRATE[it] > 0 && BITRATE[it] * 1000L > maxBr }.toSet(),
+        sub = ctx.getString(R.string.bitrate_sub) + (if (maxBr < Int.MAX_VALUE) "\n" + ctx.getString(R.string.br_limit, mb(maxBr.toLong())) else "")) { i ->
+        if (BITRATE[i] == CUSTOM_BR) brEdit = true else own { it.copy(bitrate = BITRATE[i]) }
+    }
+    val hevcOk = remember { Encoders.has(MediaFormat.MIMETYPE_VIDEO_HEVC) }
+    val codecNames = listOf(ctx.getString(R.string.codec_auto, if (plan.hevc) "H.265" else "H.264"), ctx.getString(R.string.codec_avc), ctx.getString(if (hevcOk) R.string.codec_hevc else R.string.codec_hevc_no))
+    val codecIndex = if (p.codecAuto) 0 else if (p.hevc && hevcOk) 2 else 1
+    ChoiceRow(Icons.Outlined.VideoSettings, stringResource(R.string.codec), codecNames, codecIndex, disabled = if (hevcOk) emptySet() else setOf(2),
+        sub = codecNames[codecIndex] + (plan.caps?.let { "\n" + ctx.getString(if (it.hardware) R.string.enc_hw else R.string.enc_sw, it.name) } ?: "")) { i ->
+        own { it.copy(codecAuto = i == 0, hevc = i == 2 && hevcOk) }
+    }
+    val modeNames = listOf(ctx.getString(R.string.mode_vbr), ctx.getString(R.string.mode_cbr), ctx.getString(R.string.mode_cq))
+    val modeOff = buildSet { if (plan.caps?.cbr == false) add(1); if (plan.caps?.cq != true) add(2) }
+    ChoiceRow(Icons.Outlined.Equalizer, stringResource(R.string.bitrate_mode), modeNames, p.bitrateMode.coerceIn(0, 2), disabled = modeOff,
+        sub = modeNames[p.bitrateMode.coerceIn(0, 2)] + if (p.bitrateMode in modeOff) "\n" + ctx.getString(R.string.mode_fallback) else "") { i -> own { it.copy(bitrateMode = i) } }
+    ChoiceRow(Icons.Outlined.Key, stringResource(R.string.key_interval), KEYS.map { ctx.getString(R.string.key_every, it) }, KEYS.indexOf(p.keySec).coerceAtLeast(0),
+        sub = ctx.getString(R.string.key_every, p.keySec) + "\n" + ctx.getString(R.string.key_sub)) { i -> save { it.copy(keySec = KEYS[i]) } }
+    if (Build.VERSION.SDK_INT >= 34) SwitchRow(Icons.Outlined.Fullscreen, stringResource(R.string.whole_screen), stringResource(R.string.whole_screen_hint), p.wholeScreen) { v -> save { it.copy(wholeScreen = v) } }
+
+    Gap()
+    Header(stringResource(R.string.h_files))
+    val now = remember { Date() }
+    val stamp = { pat: String -> SimpleDateFormat(pat, Locale.US).format(now) }
+    ChoiceRow(Icons.Outlined.VideoFile, stringResource(R.string.name_format), PATTERNS.map { stamp(it) }, PATTERNS.indexOf(p.namePattern).coerceAtLeast(0), sub = p.namePattern) { i -> save { it.copy(namePattern = PATTERNS[i]) } }
+    ItemRow(Icons.Outlined.TextFields, stringResource(R.string.prefix), (p.prefix.ifBlank { "—" }) + " → " + (if (p.prefix.isBlank()) "" else p.prefix.trim() + "_") + stamp(p.namePattern) + ".mp4", onClick = { prefixEdit = true })
+    val tree = if (Storage.treeUsable(ctx, p.folder)) Storage.treeName(ctx, p.folder) else null
+    ItemRow(Icons.Outlined.Folder, stringResource(R.string.folder), tree ?: stringResource(R.string.folder_default), onClick = { runCatching { folder.launch(null) } })
+    if (tree != null) ItemRow(Icons.Outlined.Restore, stringResource(R.string.folder_reset), stringResource(R.string.folder_default), onClick = { save { it.copy(folder = "") }; Lib.refresh(ctx) })
+
+    Gap()
+    Header(stringResource(R.string.h_audio))
+    SwitchRow(Icons.Outlined.Mic, stringResource(R.string.record_audio), stringResource(R.string.record_audio_sub), p.hasAudio) { v ->
+        save { it.copy(audio = if (v) Prefs.AUDIO_MIC else Prefs.AUDIO_NONE) }
+        if (v && ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+    }
+    val src = listOf(R.string.audio_mic_long, R.string.audio_inner_long, R.string.audio_both_long).map { ctx.getString(it) }
+    ChoiceRow(Icons.Outlined.SpeakerGroup, stringResource(R.string.source), src, (p.audio - 1).coerceAtLeast(0), enabled = p.hasAudio,
+        disabled = if (Build.VERSION.SDK_INT < 29) setOf(1, 2) else emptySet(),
+        sub = if (p.hasAudio) src[(p.audio - 1).coerceAtLeast(0)] + if (p.needsInner) "\n" + ctx.getString(R.string.inner_hint) else "" else null) { i ->
+        save { it.copy(audio = i + 1) }
+        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+    }
+    val raw = remember { AudioCapture.hasRaw(ctx) }
+    if (p.needsMic) SwitchRow(Icons.Outlined.MicExternalOn, stringResource(R.string.raw), stringResource(if (raw) R.string.raw_sub else R.string.raw_no), p.micRaw && raw, enabled = raw) { v -> save { it.copy(micRaw = v) } }
+    if (p.audio == Prefs.AUDIO_BOTH) SwitchRow(Icons.Outlined.CallSplit, stringResource(R.string.split), stringResource(R.string.split_sub), p.split) { v -> save { it.copy(split = v) } }
+    if (p.needsMic) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.mic_volume), p.micBoost.toFloat(), 25f..300f, 10, { "${it.toInt()}%" }) { v -> save { it.copy(micBoost = v.toInt()) } }
+    val acNames = listOf(ctx.getString(R.string.ac_lc), ctx.getString(R.string.ac_he))
+    ChoiceRow(Icons.Outlined.AudioFile, stringResource(R.string.audio_codec), acNames, p.audioCodec.coerceIn(0, 1), enabled = p.hasAudio) { i -> save { it.copy(audioCodec = i) } }
+    val abrNow = if (p.audioCodec == 1) p.audioBitrate.coerceIn(32, 128) else p.audioBitrate
+    ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.audio_bitrate_t, abrNow), ABR.map { "$it Kbps" + if (p.audioCodec == 1 && it > 128) " — " + ctx.getString(R.string.ac_he_cap) else "" },
+        ABR.indexOf(p.audioBitrate).coerceAtLeast(0), enabled = p.hasAudio, sub = stringResource(R.string.audio_bitrate_sub)) { i -> save { it.copy(audioBitrate = ABR[i]) } }
+    ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.sample_rate), RATES.map { "$it Hz" + if (it == 48000) " — " + ctx.getString(R.string.rate_best) else "" }, RATES.indexOf(p.sampleRate).coerceAtLeast(0), enabled = p.hasAudio) { i -> save { it.copy(sampleRate = RATES[i]) } }
+    ChoiceRow(Icons.Outlined.SpeakerGroup, stringResource(R.string.channel), listOf(ctx.getString(R.string.mono), ctx.getString(R.string.stereo)), if (p.stereo) 1 else 0, enabled = p.hasAudio) { i -> save { it.copy(stereo = i == 1) } }
+
+    Gap()
+    Header(stringResource(R.string.h_camera))
+    SwitchRow(Icons.Outlined.Videocam, stringResource(R.string.cam_on), stringResource(R.string.cam_hint), p.cam) { v ->
+        save { it.copy(cam = v) }
+        if (v && ctx.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) perms.launch(arrayOf(Manifest.permission.CAMERA))
+        if (v && !Overlay.can(ctx)) openOverlaySettings(ctx)
+    }
+    ChoiceRow(Icons.Outlined.CameraFront, stringResource(R.string.cam_which), listOf(ctx.getString(R.string.cam_front), ctx.getString(R.string.cam_back)), if (p.camFront) 0 else 1) { i -> save { it.copy(camFront = i == 0) } }
+    ChoiceRow(Icons.Outlined.CropSquare, stringResource(R.string.cam_shape), listOf(ctx.getString(R.string.cam_circle), ctx.getString(R.string.cam_rounded), ctx.getString(R.string.cam_square)), p.camShape.coerceIn(0, 2)) { i -> save { it.copy(camShape = i) } }
+    SliderRow(Icons.Outlined.PhotoSizeSelectLarge, stringResource(R.string.cam_size), p.camPct.toFloat(), 10f..70f, 11, { "${it.toInt()}%" }) { v -> save { it.copy(camPct = v.toInt()) } }
+    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.cam_alpha), p.camAlpha, 0.3f..1f, 6, { "${(it * 100).toInt()}%" }) { v -> save { it.copy(camAlpha = v) } }
+
+    Gap()
+    Header(stringResource(R.string.h_overlay))
+    ItemRow(Icons.Outlined.BrandingWatermark, stringResource(R.string.logo), stringResource(if (p.logoOn && Watermark.logoFile(ctx).exists()) R.string.shown else R.string.logo_sub), onClick = { go(LOGO) })
+    ItemRow(Icons.Outlined.Title, stringResource(R.string.banner), if (p.textOn && p.text.isNotBlank()) p.text else stringResource(R.string.banner_sub), onClick = { go(BANNER) })
+    Text(stringResource(R.string.wm_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 72.dp, end = 20.dp, bottom = 12.dp))
+
+    Gap()
+    Header(stringResource(R.string.h_shots))
+    ChoiceRow(Icons.Outlined.Image, stringResource(R.string.shot_format), listOf("PNG", "JPEG", "WebP"), p.shotFormat) { i -> save { it.copy(shotFormat = i) } }
+    if (p.shotFormat != 0) SliderRow(Icons.Outlined.ScreenshotMonitor, stringResource(R.string.shot_quality), p.shotQuality.toFloat(), 50f..100f, 9, { "${it.toInt()}" }) { v -> save { it.copy(shotQuality = v.toInt()) } }
+
+    Gap()
+    Header(stringResource(R.string.h_other))
+    val night = listOf(R.string.theme_system, R.string.theme_light, R.string.theme_dark, R.string.theme_amoled).map { ctx.getString(it) }
+    val nightNow = if (p.black && p.theme != 1) 3 else p.theme
+    ChoiceRow(Icons.Outlined.DarkMode, stringResource(R.string.night), night, nightNow) { i ->
+        save { it.copy(theme = if (i == 3) 2 else i, black = i == 3) }
+    }
+    if (Build.VERSION.SDK_INT >= 31) SwitchRow(Icons.Outlined.Palette, stringResource(R.string.dynamic), stringResource(R.string.dynamic_hint), p.dynamic) { v -> save { it.copy(dynamic = v) } }
+    if (Build.VERSION.SDK_INT >= 33) ItemRow(Icons.Outlined.Language, stringResource(R.string.language), stringResource(R.string.language_hint), onClick = {
+        openIntent(ctx, Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+    })
+    Spacer(Modifier.height(8.dp))
+
+    if (sizeEdit) TextDialog(stringResource(R.string.custom_size), "${p.customW}x${p.customH}", hint = stringResource(R.string.custom_size_hint), onDismiss = { sizeEdit = false }) { v ->
+        sizeEdit = false
+        val m = Regex("(\\d{2,5})\\s*[x×*хХ:]\\s*(\\d{2,5})").find(v)
+        if (m != null) {
+            val w = m.groupValues[1].toInt().coerceIn(128, 8192) and 1.inv()
+            val h = m.groupValues[2].toInt().coerceIn(128, 8192) and 1.inv()
+            save { it.copy(customW = w, customH = h, aspect = Quality.CUSTOM) }
+        } else Toast.makeText(ctx, R.string.custom_size_bad, Toast.LENGTH_SHORT).show()
+    }
+    if (brEdit) TextDialog(stringResource(R.string.br_custom), if (p.bitrate > 0) (p.bitrate / 1000).toString() else "", number = true, hint = stringResource(R.string.br_custom_hint), onDismiss = { brEdit = false }) { v ->
+        brEdit = false
+        v.trim().replace(',', '.').toDoubleOrNull()?.let { m -> own { it.copy(bitrate = (m * 1000).toInt().coerceIn(500, 400_000)) } }
+    }
+    if (prefixEdit) TextDialog(stringResource(R.string.prefix), p.prefix, hint = stringResource(R.string.prefix_hint), onDismiss = { prefixEdit = false }) { v ->
+        prefixEdit = false
+        save { it.copy(prefix = v.trim().take(40)) }
+    }
+}
+
+private fun screenShort(ctx: Context): Int = com.srrecorder.app.ui.screenSize(ctx).let { minOf(it.w, it.h) }
+
+/** The magic button: the floating button while recording. */
+@Composable
+private fun Magic() {
+    val ctx = LocalContext.current
+    val p = prefs()
+    Header(stringResource(R.string.magic))
+    SwitchRow(Icons.Outlined.Layers, stringResource(R.string.magic_show), stringResource(R.string.magic_show_sub), p.bubble) { v ->
+        save { it.copy(bubble = v) }
+        if (v && !Overlay.can(ctx)) openOverlaySettings(ctx)
+    }
+    SwitchRow(Icons.Outlined.Gesture, stringResource(R.string.magic_simple), stringResource(R.string.magic_simple_sub), p.simpleBubble, enabled = p.bubble) { v -> save { it.copy(simpleBubble = v) } }
+    ChoiceRow(Icons.Outlined.FormatSize, stringResource(R.string.magic_size), listOf(R.string.small, R.string.middle, R.string.big).map { ctx.getString(it) }, p.bubbleSize, enabled = p.bubble) { i -> save { it.copy(bubbleSize = i) } }
+    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.magic_alpha), p.bubbleAlpha, 0.2f..1f, 7, { "${(it * 100).toInt()}%" }) { v -> save { it.copy(bubbleAlpha = v) } }
+    SwitchRow(Icons.Outlined.Lock, stringResource(R.string.lock), stringResource(R.string.lock_sub), p.bubbleLock, enabled = p.bubble) { v -> save { it.copy(bubbleLock = v) } }
+    Gap()
+    Header(stringResource(R.string.h_between))
+    SwitchRow(Icons.Outlined.TouchApp, stringResource(R.string.quick_btn), stringResource(R.string.quick_hint), p.quickBubble) { v ->
+        if (v && !Overlay.can(ctx)) { openOverlaySettings(ctx); return@SwitchRow }
+        save { it.copy(quickBubble = v) }
+        if (v) BubbleService.start(ctx) else BubbleService.stop(ctx)
+    }
+}
+
+/** Ways to stop: notification, shake, screen off, time and size limits. */
+@Composable
+private fun Stopping() {
+    val ctx = LocalContext.current
+    val p = prefs()
+    Header(stringResource(R.string.stop_options))
+    ItemRow(Icons.Outlined.Notifications, stringResource(R.string.stop_notif), stringResource(R.string.stop_notif_sub), onClick = null)
+    SwitchRow(Icons.Outlined.Vibration, stringResource(R.string.shake), stringResource(R.string.shake_hint), p.shakeStop) { v -> save { it.copy(shakeStop = v) } }
+    SwitchRow(Icons.Outlined.MobileOff, stringResource(R.string.stop_screen_off), stringResource(R.string.stop_screen_off_sub), p.screenOff == 2) { v -> save { it.copy(screenOff = if (v) 2 else 0) } }
+    ChoiceRow(Icons.Outlined.Schedule, stringResource(R.string.limit), LIMIT.map { if (it == 0) ctx.getString(R.string.off) else ctx.getString(R.string.minutes, it) }, LIMIT.indexOf(p.maxMinutes).coerceAtLeast(0)) { i -> save { it.copy(maxMinutes = LIMIT[i]) } }
+    val sizeNames = SIZES.map { if (it == 0) ctx.getString(R.string.off) else if (it >= 1000) ctx.getString(R.string.gb, it / 1000) else ctx.getString(R.string.mb, it) }
+    ChoiceRow(Icons.Outlined.SaveAs, stringResource(R.string.auto_file), sizeNames, SIZES.indexOf(p.sizeLimitMb).coerceAtLeast(0),
+        sub = (if (p.sizeLimitMb == 0) ctx.getString(R.string.off) else ctx.getString(R.string.auto_file_on, sizeNames[SIZES.indexOf(p.sizeLimitMb).coerceAtLeast(0)])) + "\n" + ctx.getString(R.string.auto_file_sub)) { i ->
+        save { it.copy(sizeLimitMb = SIZES[i]) }
+    }
+}
+
+/** Copies the chosen picture to the app's files, no larger than 512 px. */
+private fun keepLogo(ctx: Context, uri: Uri): Boolean = runCatching {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+    var s = 1
+    while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 512) s *= 2
+    val b = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = s }) } ?: return false
+    val k = 512f / maxOf(b.width, b.height)
+    val out = if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
+    val f: File = Watermark.logoFile(ctx)
+    f.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    true
+}.getOrDefault(false)
+
+/** How the watermark sits on the video: drawn the same way the recording draws it. */
+@Composable
+private fun Preview(p: Prefs) {
+    val ctx = LocalContext.current
+    val plan = remember(p.aspect, p.resolution, p.orientation, p.customW, p.customH) { plan(ctx, p) }
+    val dark = com.srrecorder.app.ui.theme.isDark(p)
+    val ratio = plan.w.toFloat() / plan.h
+    // Small, but the sizes are shares of the picture, so the look is the same as in the file.
+    val pw = if (ratio < 1f) 360 else 560
+    val ph = (pw / ratio).toInt().coerceIn(120, 900)
+    val bmp = remember(p, pw, ph, dark) { Watermark.preview(ctx, p, pw, ph, dark).asImageBitmap() }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.foundation.Image(
+            bmp, stringResource(R.string.wm_preview),
+            modifier = Modifier.height(if (ratio < 1f) 300.dp else 190.dp).aspectRatio(ratio).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)),
+        )
+    }
+    Text(stringResource(R.string.wm_preview_sub, plan.w, plan.h), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}
+
+private val ANCHORS = listOf(R.string.a_tl, R.string.a_t, R.string.a_tr, R.string.a_l, R.string.a_c, R.string.a_r, R.string.a_bl, R.string.a_b, R.string.a_br)
+
+@Composable
+private fun Logo() {
+    val ctx = LocalContext.current
+    val p = prefs()
+    var has by remember { mutableStateOf(Watermark.logoFile(ctx).exists()) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            if (keepLogo(ctx, uri)) { has = true; save { it.copy(logoOn = true, logoAlpha = it.logoAlpha + 0f) } } else Toast.makeText(ctx, R.string.err_logo, Toast.LENGTH_SHORT).show()
+        }
+    }
+    Preview(p)
+    Header(stringResource(R.string.logo))
+    SwitchRow(Icons.Outlined.BrandingWatermark, stringResource(R.string.logo_show), stringResource(if (has) R.string.wm_only_video else R.string.logo_need), p.logoOn && has) { v ->
+        if (v && !has) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)); return@SwitchRow }
+        save { it.copy(logoOn = v) }
+    }
+    ItemRow(Icons.Outlined.Image, stringResource(R.string.logo_pick), stringResource(if (has) R.string.logo_change else R.string.logo_none), onClick = {
+        pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    })
+    ChoiceRow(Icons.Outlined.Place, stringResource(R.string.position), ANCHORS.map { ctx.getString(it) }, p.logoAnchor.coerceIn(0, 8)) { i -> save { it.copy(logoAnchor = i) } }
+    SliderRow(Icons.Outlined.PhotoSizeSelectLarge, stringResource(R.string.size), p.logoPct.toFloat(), 3f..60f, 56, { "${it.toInt()}%" }) { v -> save { it.copy(logoPct = v.toInt()) } }
+    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.cam_alpha), p.logoAlpha, 0.1f..1f, 8, { "${(it * 100).toInt()}%" }) { v -> save { it.copy(logoAlpha = v) } }
+}
+
+@Composable
+private fun Banner() {
+    val ctx = LocalContext.current
+    val p = prefs()
+    var editing by remember { mutableStateOf(false) }
+    var color by remember { mutableIntStateOf(-1) }
+    Preview(p)
+    Header(stringResource(R.string.banner))
+    SwitchRow(Icons.Outlined.Title, stringResource(R.string.banner_show), stringResource(R.string.wm_only_video), p.textOn) { v ->
+        if (v && p.text.isBlank()) { editing = true; return@SwitchRow }
+        save { it.copy(textOn = v) }
+    }
+    ItemRow(Icons.Outlined.TextFields, stringResource(R.string.banner_text), p.text.ifBlank { stringResource(R.string.banner_empty) }, onClick = { editing = true })
+    ChoiceRow(Icons.Outlined.Place, stringResource(R.string.position), ANCHORS.map { ctx.getString(it) }, p.textAnchor.coerceIn(0, 8)) { i -> save { it.copy(textAnchor = i) } }
+    SliderRow(Icons.Outlined.FormatSize, stringResource(R.string.text_size), p.textPct.toFloat(), 10f..150f, 27, { String.format(Locale.US, "%.1f%%", it / 10f) }) { v -> save { it.copy(textPct = v.toInt()) } }
+    SwitchRow(Icons.Outlined.FormatBold, stringResource(R.string.text_bold), null, p.textBold) { v -> save { it.copy(textBold = v) } }
+    ItemRow(Icons.Outlined.Palette, stringResource(R.string.text_color), null, onClick = { color = 0 }) { Swatch(p.textColor) }
+    ItemRow(Icons.Outlined.FormatColorFill, stringResource(R.string.text_bg), stringResource(R.string.text_bg_sub), onClick = { color = 1 }) { Swatch(p.textBg) }
+
+    if (editing) TextDialog(stringResource(R.string.banner_text), p.text, onDismiss = { editing = false }) { v ->
+        editing = false
+        save { it.copy(text = v.take(120), textOn = v.isNotBlank()) }
+    }
+    if (color >= 0) ColorDialog(stringResource(if (color == 0) R.string.text_color else R.string.text_bg), if (color == 0) p.textColor else p.textBg, onDismiss = { color = -1 }) { c ->
+        val which = color
+        color = -1
+        save { if (which == 0) it.copy(textColor = c) else it.copy(textBg = c) }
+    }
+}
+
+/** What the next recording will be, in one card: so the settings above and below read as one result. */
+@Composable
+private fun Summary(plan: com.srrecorder.app.ui.Plan, p: Prefs) {
+    val ctx = LocalContext.current
+    val mb = String.format(Locale.US, if (plan.videoBps < 10_000_000) "%.1f" else "%.0f", plan.videoBps / 1e6)
+    val perMin = com.srrecorder.app.ui.fmtSize(ctx, plan.bytesPerSecond * 60)
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(stringResource(R.string.sum_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text("${plan.w}×${plan.h} · ${plan.fps} FPS · ${if (plan.hevc) "H.265" else "H.264"} · ${ctx.getString(R.string.mbps_s, mb)}",
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(stringResource(R.string.sum_size, perMin), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            if (plan.q.compose && p.aspect != 0) Text(stringResource(if (plan.q.crop) R.string.sum_crop else R.string.sum_bars), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            if (Watermark.wanted(ctx, p)) Text(stringResource(R.string.sum_wm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+}
+
+@Composable
+private fun Swatch(c: Int) {
+    androidx.compose.foundation.layout.Box(
+        Modifier.padding(end = 8.dp).size(28.dp).clip(CircleShape)
+            .background(if (c == 0) MaterialTheme.colorScheme.surfaceVariant else Color(c))
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+    )
+}

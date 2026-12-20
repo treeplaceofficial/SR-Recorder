@@ -30,7 +30,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
-        android:theme="@style/Theme.Recora"
+        android:theme="@style/Theme.SrRecorder"
         tools:targetApi="36">
 
         <activity
@@ -45,7 +45,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Not exported: only Recora itself, its tiles and its button start a capture. -->
+        <!-- Not exported: only SR Recorder itself, its tiles and its button start a capture. -->
         <activity
             android:name=".rec.ProjectionActivity"
             android:exported="false"
@@ -53,7 +53,7 @@
             android:taskAffinity=""
             android:launchMode="singleTask"
             android:noHistory="false"
-            android:theme="@style/Theme.Recora.Invisible" />
+            android:theme="@style/Theme.SrRecorder.Invisible" />
 
         <service
             android:name=".rec.CaptureService"

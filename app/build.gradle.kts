@@ -10,14 +10,14 @@ plugins {
 val signing = Properties().apply { rootProject.file("signing.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 
 android {
-    namespace = "com.recora.app"
-    compileSdk = 36
+    namespace = "com.srrecorder.app"
+    compileSdk = 37
     defaultConfig {
-        applicationId = "com.recora.app"
+        applicationId = "com.srrecorder.app"
         minSdk = 26
-        targetSdk = 36
-        versionCode = 10100
-        versionName = "1.1.0"
+        targetSdk = 37
+        versionCode = 10200
+        versionName = "1.2.0"
     }
     androidResources { localeFilters += listOf("en", "ru"); generateLocaleConfig = true }
     signingConfigs {

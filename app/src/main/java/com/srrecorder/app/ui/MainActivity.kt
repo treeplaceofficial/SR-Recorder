@@ -1,0 +1,320 @@
+package com.srrecorder.app.ui
+
+import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Support
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Support
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.srrecorder.app.rec.CaptureService
+import com.srrecorder.app.rec.Phase
+import com.srrecorder.app.rec.ProjectionActivity
+import com.srrecorder.app.rec.RecState
+import com.srrecorder.app.ui.settings.SettingsScreen
+import com.srrecorder.app.ui.shots.ShotsScreen
+import com.srrecorder.app.ui.support.SupportScreen
+import com.srrecorder.app.ui.theme.Blue
+import com.srrecorder.app.ui.theme.RecRed
+import com.srrecorder.app.ui.trim.TrimScreen
+import com.srrecorder.app.ui.videos.VideosScreen
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.srrecorder.app.App
+import com.srrecorder.app.R
+import com.srrecorder.app.core.Crash
+import com.srrecorder.app.media.Item
+import com.srrecorder.app.rec.BubbleService
+import com.srrecorder.app.rec.Rec
+import com.srrecorder.app.ui.player.Viewer
+import com.srrecorder.app.ui.theme.SrTheme
+import com.srrecorder.app.ui.theme.isDark
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    companion object {
+        const val ACTION_OPEN = "com.srrecorder.app.OPEN"
+        const val EXTRA_VIDEO = "video"
+    }
+
+    /** A file to open, from a notification. */
+    private val opening = mutableStateOf<Item?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        handle(intent)
+        setContent {
+            val p = prefs()
+            val dark = isDark(p)
+            LaunchedEffect(dark) {
+                val t = android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
+                )
+            }
+            SrTheme(p) { Root(opening.value) { opening.value = null } }
+        }
+        Crash.offer(this)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Lib.refresh(this@MainActivity)
+                // Files changed elsewhere (a gallery, a file manager, the media store coming up) show here too.
+                val again = Runnable { Lib.refresh(this@MainActivity) }
+                val watcher = object : android.database.ContentObserver(android.os.Handler(mainLooper)) {
+                    override fun onChange(selfChange: Boolean) {
+                        window.decorView.removeCallbacks(again)
+                        window.decorView.postDelayed(again, 800)
+                    }
+                }
+                runCatching {
+                    contentResolver.registerContentObserver(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, watcher)
+                    contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, watcher)
+                }
+                try {
+                // A new recording or screenshot appears in the library at once.
+                    Rec.state.map { it.lastSaved to it.lastShot }.distinctUntilChanged().collect { Lib.refresh(this@MainActivity) }
+                } finally {
+                    runCatching { contentResolver.unregisterContentObserver(watcher) }
+                    window.decorView.removeCallbacks(again)
+                }
+            }
+        }
+        lifecycleScope.launch {
+            val p = App.app.settings.now()
+            if (p.quickBubble) BubbleService.start(this@MainActivity)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(i: Intent?) {
+        if (i?.action != ACTION_OPEN) return
+        val uri: Uri = i.data ?: return
+        val video = i.getBooleanExtra(EXTRA_VIDEO, true)
+        val where = when {
+            uri.scheme == "file" -> Item.Where.FILE
+            android.provider.DocumentsContract.isDocumentUri(this, uri) -> Item.Where.TREE
+            else -> Item.Where.STORE
+        }
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: uri.lastPathSegment ?: ""
+        opening.value = Item(uri, name, video, 0, System.currentTimeMillis(), 0, 0, 0, where)
+    }
+}
+
+/** What the viewer shows: a file, whether trimming opens at once, whether it came from outside the app. */
+private data class Open(val item: Item, val trim: Boolean = false, val outside: Boolean = false)
+
+@Composable
+private fun Root(fromOutside: Item?, consumed: () -> Unit) {
+    val ctx = LocalContext.current
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var open by remember { mutableStateOf<Open?>(null) }
+    LaunchedEffect(fromOutside) { if (fromOutside != null) { open = Open(fromOutside); consumed() } }
+    BackHandler(open == null && tab != 0) { tab = 0 }
+    val s by Rec.state.collectAsState()
+    val p = prefs()
+    // Permissions are asked when they are needed: notifications and the microphone at the first recording.
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        save { it.copy(welcomed = true) }
+        ProjectionActivity.start(ctx, CaptureService.MODE_RECORD)
+    }
+    val record = {
+        val need = buildList {
+            if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !p.welcomed) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (p.hasAudio && p.needsMic && ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && !p.welcomed) add(Manifest.permission.RECORD_AUDIO)
+            if (p.cam && ctx.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED && !p.welcomed) add(Manifest.permission.CAMERA)
+        }
+        if (need.isNotEmpty()) ask.launch(need.toTypedArray()) else ProjectionActivity.start(ctx, CaptureService.MODE_RECORD)
+    }
+
+    // Phones get the bottom bar of the original; tablets, foldables and landscape get a side rail.
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val items = listOf(
+        Triple(R.string.videos, Icons.Rounded.Videocam, Icons.Outlined.Videocam),
+        Triple(R.string.screenshots, Icons.Rounded.Image, Icons.Outlined.Image),
+        Triple(R.string.tab_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
+        Triple(R.string.trim_tab, Icons.Rounded.ContentCut, Icons.Outlined.ContentCut),
+        Triple(R.string.support, Icons.Rounded.Support, Icons.Outlined.Support),
+    )
+    val content: @Composable (Modifier) -> Unit = { m ->
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = { fadeIn(tween(200, delayMillis = 30)) togetherWith fadeOut(tween(120)) },
+            label = "tabs",
+            modifier = m,
+        ) { t ->
+            // Long lists stay readable on big screens: centered, not stretched.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.fillMaxSize().widthIn(max = if (t == 0 || t == 1 || t == 3) 1400.dp else 860.dp)) {
+                    when (t) {
+                        0 -> VideosScreen(onOpen = { item, trim -> open = Open(item, trim) }, onSettings = { tab = 2 })
+                        1 -> ShotsScreen(onOpen = { open = Open(it) })
+                        2 -> SettingsScreen()
+                        3 -> TrimScreen(onTrim = { item, outside -> open = Open(item, trim = true, outside = outside) })
+                        else -> SupportScreen()
+                    }
+                }
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (wide) {
+            Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    header = { Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { RecordFab(s, onRecord = record) } },
+                    modifier = Modifier.fillMaxHeight().systemBarsPadding(),
+                ) {
+                    items.forEachIndexed { i, (label, on, off) ->
+                        NavigationRailItem(
+                            selected = tab == i, onClick = { tab = i },
+                            icon = { Icon(if (tab == i) on else off, stringResource(label)) },
+                            label = { Text(stringResource(label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
+                            colors = NavigationRailItemDefaults.colors(
+                                indicatorColor = Color.Transparent,
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        )
+                    }
+                }
+                content(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding())
+            }
+        } else Scaffold(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+                    items.forEachIndexed { i, (label, on, off) ->
+                        NavigationBarItem(
+                            selected = tab == i, onClick = { tab = i },
+                            icon = { Icon(if (tab == i) on else off, stringResource(label)) },
+                            label = { Text(stringResource(label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
+                            alwaysShowLabel = false,
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = Color.Transparent,
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        )
+                    }
+                }
+            },
+            floatingActionButton = { if (Chrome.fab.value || s.busy) RecordFab(s, onRecord = record) },
+        ) { pad -> content(Modifier.padding(pad)) }
+        AnimatedContent(
+            targetState = open,
+            transitionSpec = { (fadeIn(tween(200)) + scaleIn(tween(240), initialScale = 0.96f)) togetherWith (fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.98f)) },
+            label = "viewer",
+        ) { o ->
+            if (o != null) Viewer(o.item, trim = o.trim, outside = o.outside, onClose = { open = null })
+        }
+    }
+}
+
+/** The blue record button of the original; red with a square while recording. */
+@Composable
+private fun RecordFab(s: RecState, onRecord: () -> Unit) {
+    val ctx = LocalContext.current
+    val live = s.recording || s.phase == Phase.COUNTDOWN || s.phase == Phase.STARTING
+    val color by animateColorAsState(if (live) RecRed else Blue, label = "fab")
+    val desc = stringResource(if (live) R.string.stop else R.string.record)
+    FloatingActionButton(
+        onClick = {
+            when {
+                live -> CaptureService.send(ctx, CaptureService.ACTION_STOP)
+                !s.busy -> onRecord()
+            }
+        },
+        shape = CircleShape,
+        containerColor = color,
+        contentColor = Color.White,
+        modifier = Modifier.size(60.dp).semantics { contentDescription = desc },
+    ) {
+        when {
+            s.phase == Phase.COUNTDOWN -> Text(s.countdown.toString(), style = MaterialTheme.typography.titleLarge)
+            s.phase == Phase.STOPPING || s.phase == Phase.STARTING || s.phase == Phase.SHOOTING -> CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.5.dp)
+            live -> Icon(Icons.Rounded.Stop, null, Modifier.size(30.dp))
+            else -> Icon(Icons.Rounded.Videocam, null, Modifier.size(28.dp))
+        }
+    }
+}

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         maven("https://maven-central.storage-download.googleapis.com/maven2")
     }
 }
-rootProject.name = "Recora"
+rootProject.name = "SRRecorder"
 include(":app")

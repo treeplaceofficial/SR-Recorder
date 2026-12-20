@@ -1,0 +1,93 @@
+package com.srrecorder.app.rec.engine
+
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.view.Display
+import com.srrecorder.app.core.Prefs
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Turns the settings into the sizes of one recording: the video, and the screen picture it is made from.
+ * The screens, the summary line and the recording service all ask here, so they always agree.
+ */
+object Quality {
+    /** Picture shapes, width:height. 0 is the screen's own shape, the last one the person's own size. */
+    val ASPECTS: List<Pair<Int, Int>> = listOf(
+        0 to 0, 9 to 16, 16 to 9, 3 to 4, 4 to 3, 1 to 1, 4 to 5, 2 to 3, 3 to 2, 9 to 21, 21 to 9, 1 to 2, 2 to 1, -1 to -1,
+    )
+    val CUSTOM = ASPECTS.lastIndex
+
+    /** Short sides offered; 0 is the screen's own. */
+    val SHORT_SIDES = listOf(0, 2160, 1440, 1080, 900, 720, 540, 480, 360, 240)
+
+    data class Plan(
+        /** The video file's size before the encoder adjusts it. */
+        val outW: Int, val outH: Int,
+        /** The picture taken from the screen. */
+        val srcW: Int, val srcH: Int,
+        /** Another shape than the screen: cut the edges, or keep all with bars. */
+        val crop: Boolean,
+        /** The screen picture is drawn again (other shape or a watermark), not passed straight on. */
+        val compose: Boolean,
+        val hevc: Boolean,
+        val screenHz: Int,
+    ) {
+        val upscaled get() = min(outW, outH) > min(srcW, srcH) + 2
+    }
+
+    fun displayHz(ctx: Context): Int = runCatching {
+        val d = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        d.supportedModes.maxOf { it.refreshRate }.roundToInt()
+    }.getOrDefault(60)
+
+    private fun even(v: Double) = max(2, v.roundToInt() and 1.inv())
+
+    /**
+     * [sw]×[sh] is the screen as it is held now. [watermark] says whether something is drawn into the video,
+     * which needs the picture to be drawn again even when the shape is the screen's.
+     */
+    fun plan(ctx: Context, p: Prefs, sw: Int, sh: Int, watermark: Boolean): Plan {
+        val hz = displayHz(ctx)
+        val a = ASPECTS.getOrElse(p.aspect) { ASPECTS[0] }
+        val (ow, oh) = size(p, sw, sh)
+        val sameShape = abs(ow.toDouble() / oh - sw.toDouble() / sh) < 0.01 ||
+            (a.first == 0 && p.aspect != CUSTOM) // the screen's shape, turned as asked: the system fits it as before
+        val compose = !sameShape || watermark
+        val crop = p.fit == 0
+        val (srcW, srcH) = if (!compose || sameShape) {
+            ow to oh
+        } else {
+            // The screen picture at the size the video needs from it, never larger than the screen.
+            val k = if (crop) max(ow.toDouble() / sw, oh.toDouble() / sh) else min(ow.toDouble() / sw, oh.toDouble() / sh)
+            val kk = min(k, 1.0)
+            even(sw * kk) to even(sh * kk)
+        }
+        val hevc = if (p.codecAuto) Encoders.bestHevc(ow, oh) else p.hevc
+        return Plan(ow, oh, srcW, srcH, crop, compose, hevc, hz)
+    }
+
+    /** The video's width and height for these settings on a [sw]×[sh] screen. */
+    fun size(p: Prefs, sw: Int, sh: Int): Pair<Int, Int> {
+        val a = ASPECTS.getOrElse(p.aspect) { ASPECTS[0] }
+        val screenShort = min(sw, sh)
+        return when {
+            p.aspect == CUSTOM -> (p.customW.coerceIn(128, 8192) and 1.inv()) to (p.customH.coerceIn(128, 8192) and 1.inv())
+            a.first == 0 -> Geometry.target(sw, sh, p.orientation, p.resolution).let { t ->
+                val ts = min(t.w, t.h)
+                // Above the screen's own size: enlarged (sharper after upload where sites keep more bits for 4K).
+                if (p.resolution > ts) { val k = p.resolution.toDouble() / ts; even(t.w * k) to even(t.h * k) } else t.w to t.h
+            }
+            else -> {
+                val short = if (p.resolution > 0) p.resolution else screenShort
+                val r = a.first.toDouble() / a.second
+                if (r <= 1.0) even(short.toDouble()) to even(short / r) else even(short * r) to even(short.toDouble())
+            }
+        }
+    }
+
+    /** Frames a second asked of the encoder: 0 in the settings means the screen's highest rate. */
+    fun fps(p: Prefs, hz: Int): Int = if (p.fps <= 0) hz else p.fps
+}
