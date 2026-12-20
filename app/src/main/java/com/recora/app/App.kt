@@ -23,6 +23,7 @@ class App : Application() {
         Crash.watch(this)
         settings = Settings(this, scope)
         channels()
+        scope.launch { runCatching { settings.migrate() } }
         // Files left unfinished by a killed process cannot be played: take them away.
         scope.launch(Dispatchers.IO) { runCatching { Storage.dropBroken(this@App) } }
     }

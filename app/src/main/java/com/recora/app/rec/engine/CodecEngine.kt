@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The advanced way: MediaCodec for the picture and the sound, MediaMuxer for the MP4.
- * Pause cuts the time line, so one file comes out without gaps.
+ * Pause cuts the time line, so one file comes out without gaps; a size limit starts the next file
+ * without stopping the encoders.
  */
 class CodecEngine(
     private val ctx: Context,
@@ -27,7 +28,7 @@ class CodecEngine(
 ) : Engine {
     private val tag = "CodecEngine"
     private val clock = PauseClock()
-    private lateinit var mux: Mux
+    private lateinit var mux: MuxRef
     private lateinit var codec: MediaCodec
     private lateinit var input: Surface
     private val thread = HandlerThread("rec-video").apply { start() }
@@ -38,23 +39,30 @@ class CodecEngine(
     @Volatile private var needKey = false
     private var shift = Long.MIN_VALUE
     @Volatile private var stopping = false
+    @Volatile var frames = 0L
+        private set
     var audioNote = AudioCapture.NOTE_NONE
+        private set
+    var audioTracks = 0
         private set
 
     override var onError: ((Throwable) -> Unit)? = null
     override val surface: Surface get() = input
     override val hasAudio get() = audio != null
+    val micSession get() = audio?.micSession ?: 0
+    /** Bytes written into the current file (for the size limit). */
+    val fileBytes get() = mux.m.bytes
 
     override fun prepare() {
         baseUs = System.nanoTime() / 1000
-        var tracks = 1
-        // The muxer waits for both tracks; when the sound cannot open, it is told not to wait.
-        mux = Mux(out.pfd.fileDescriptor, if (prefs.hasAudio) 2 else 1)
+        // The muxer must know how many tracks to wait for, so the sound opens first.
+        mux = MuxRef()
         if (prefs.hasAudio) {
             val a = AudioCapture(ctx, projection, prefs, mux, clock, baseUs)
-            if (a.prepare()) { audio = a; tracks = 2 } else { mux.abandon(Mux.AUDIO) }
+            if (a.prepare()) { audio = a; audioTracks = a.tracks }
             audioNote = a.note
         }
+        mux.m = Mux(out.pfd.fileDescriptor, 1 + audioTracks)
         codec = MediaCodec.createByCodecName(pick.codec)
         codec.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(c: MediaCodec, index: Int) {}
@@ -70,7 +78,8 @@ class CodecEngine(
                         if (t >= baseUs && (!needKey || key)) {
                             needKey = false
                             info.presentationTimeUs = t - baseUs
-                            mux.write(Mux.VIDEO, buf, info)
+                            mux.m.write(Mux.VIDEO, buf, info)
+                            frames++
                         }
                     }
                     c.releaseOutputBuffer(index, false)
@@ -88,13 +97,13 @@ class CodecEngine(
             }
 
             override fun onOutputFormatChanged(c: MediaCodec, format: MediaFormat) {
-                runCatching { mux.add(Mux.VIDEO, format) }.onFailure { if (!stopping) onError?.invoke(it) }
+                runCatching { mux.m.add(Mux.VIDEO, format) }.onFailure { if (!stopping) onError?.invoke(it) }
             }
         }, handler)
         codec.configure(Encoders.videoFormat(pick), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         input = codec.createInputSurface()
         codec.start()
-        Log.i(tag, "video ${pick.codec} ${pick.w}x${pick.h}@${pick.fps} ${pick.bitrate / 1000}k, tracks=$tracks")
+        Log.i(tag, "video ${pick.codec} ${pick.w}x${pick.h}@${pick.fps} ${pick.bitrate / 1000}k, audio tracks=$audioTracks")
     }
 
     override fun start() {
@@ -115,6 +124,20 @@ class CodecEngine(
         runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
     }
 
+    /**
+     * The next file takes over at once; the one before is finished on its own thread.
+     * [done] gets whether the finished file is complete.
+     */
+    fun rotate(next: Storage.Out, done: (Boolean) -> Unit) {
+        val old = mux.m
+        mux.m = old.successor(next.pfd.fileDescriptor)
+        key()
+        Thread({
+            Thread.sleep(400) // samples already on their way still land in the old file
+            done(old.stop())
+        }, "rec-rotate").start()
+    }
+
     override fun stop(): Boolean {
         stopping = true
         runCatching { audio?.stop() }
@@ -124,7 +147,7 @@ class CodecEngine(
         runCatching { codec.release() }
         runCatching { input.release() }
         thread.quitSafely()
-        return mux.stop()
+        return mux.m.stop()
     }
 
     override fun release() {

@@ -44,6 +44,7 @@ import com.recora.app.core.Crash
 import com.recora.app.core.Prefs
 import com.recora.app.media.Shots
 import com.recora.app.media.Storage
+import com.recora.app.overlay.Badge
 import com.recora.app.overlay.Bubble
 import com.recora.app.overlay.Countdown
 import com.recora.app.overlay.DrawLayer
@@ -109,6 +110,8 @@ class CaptureService : LifecycleService() {
     private var draw: DrawLayer? = null
     private var cam: FaceCam? = null
     private var countdown: Countdown? = null
+    private var textBadge: Badge? = null
+    private var logoBadge: Badge? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var shake: SensorEventListener? = null
     private var shooting = false
@@ -221,6 +224,7 @@ class CaptureService : LifecycleService() {
         var o = withContext(Dispatchers.IO) { Storage.newVideo(this@CaptureService, p) }
         out = o
         var e: Engine = if (useRecorder) RecorderEngine(this, o, pick, p) else CodecEngine(this, o, pick, p, projection)
+        setup(e)
         try {
             withContext(Dispatchers.IO) { e.prepare() }
         } catch (first: Exception) {
@@ -231,6 +235,7 @@ class CaptureService : LifecycleService() {
             o = withContext(Dispatchers.IO) { Storage.newVideo(this@CaptureService, p) }
             out = o
             e = if (useRecorder) CodecEngine(this, o, pick, p, projection) else RecorderEngine(this, o, pick, p)
+            setup(e)
             withContext(Dispatchers.IO) { e.prepare() }
         }
         engine = e
@@ -238,7 +243,13 @@ class CaptureService : LifecycleService() {
         val note = (e as? CodecEngine)?.audioNote ?: if (p.hasAudio && !e.hasAudio) AudioCapture.NOTE_NO_PERMISSION else 0
         vd = projection!!.createVirtualDisplay("Recora", pick.w, pick.h, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, e.surface, null, main)
         e.start()
-        Rec.set(this) { it.copy(phase = Phase.RECORDING, startedAt = SystemClock.elapsedRealtime(), pausedAt = 0, pausedTotal = 0, countdown = 0, audioNote = note) }
+        val sound = if (e.hasAudio) p.audio else 0
+        Rec.set(this) {
+            it.copy(phase = Phase.RECORDING, startedAt = SystemClock.elapsedRealtime(), pausedAt = 0, pausedTotal = 0, countdown = 0, audioNote = note,
+                w = pick.w, h = pick.h, fpsChosen = pick.fps, fps = -1, codec = if (pick.mime == android.media.MediaFormat.MIMETYPE_VIDEO_HEVC) "H.265" else "H.264",
+                sound = sound, engineName = if (e is CodecEngine) 0 else 1, micBusy = false, hot = false, parts = 0)
+        }
+        if (pick.fps < p.fps) toast(getString(R.string.fps_cut, p.fps, pick.fps))
         if (note != 0) toast(getString(when (note) {
             AudioCapture.NOTE_NO_INNER -> R.string.note_no_inner
             AudioCapture.NOTE_NO_MIC -> R.string.note_no_mic
@@ -251,7 +262,10 @@ class CaptureService : LifecycleService() {
     /** The bubble, the camera, the sensors and the time limit. */
     private fun extras() {
         if (Overlay.can(this)) {
-            if (p.bubble) bubble = Bubble.recording(Overlay.context(this), p, this).also { it.show() }
+            val oc = Overlay.context(this)
+            if (p.textOn) textBadge = Badge.text(oc, p)?.also { it.show() }
+            if (p.logoOn) logoBadge = Badge.logo(oc, p)?.also { it.show() }
+            if (p.bubble) bubble = Bubble.recording(oc, p, this).also { it.show() }
             if (p.cam) toggleCam()
         }
         if (p.screenOff != 0) {
@@ -278,13 +292,71 @@ class CaptureService : LifecycleService() {
                 }.also { sm.registerListener(it, acc, SensorManager.SENSOR_DELAY_GAME) }
             }
         }
-        if (p.maxMinutes > 0) {
-            limitJob = lifecycleScope.launch {
-                while (true) {
-                    delay(1000)
-                    if (Rec.state.value.elapsed() >= p.maxMinutes * 60_000L) { stopRecording(); break }
-                }
+        limitJob = lifecycleScope.launch { watch() }
+    }
+
+    /**
+     * Once a second: the frame rate really written, the time and size limits, free space,
+     * the phone's heat and whether another app took the microphone.
+     */
+    private suspend fun watch() {
+        var lastFrames = 0L
+        var lastNote = ""
+        var warnedHot = false
+        var warnedMic = false
+        val am = getSystemService(android.media.AudioManager::class.java)
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        while (true) {
+            delay(1000)
+            val s = Rec.state.value
+            if (!s.recording) continue
+            val e = engine ?: break
+            if (p.maxMinutes > 0 && s.elapsed() >= p.maxMinutes * 60_000L) { stopRecording(); break }
+            var fps = -1
+            if (e is CodecEngine) {
+                val f = e.frames
+                fps = if (s.phase == Phase.PAUSED) 0 else (f - lastFrames).toInt()
+                lastFrames = f
+                if (p.sizeLimitMb > 0 && e.fileBytes > p.sizeLimitMb * 1_000_000L) rotate(e)
             }
+            val free = Storage.free().let { if (it <= 0) Long.MAX_VALUE else it }
+            if (free < 300L * 1024 * 1024) { toast(getString(R.string.low_space)); stopRecording(); break }
+            val hot = Build.VERSION.SDK_INT >= 29 && pm.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+            if (hot && !warnedHot) { warnedHot = true; toast(getString(R.string.hot)) }
+            var micBusy = false
+            if (Build.VERSION.SDK_INT >= 29 && p.needsMic && e.hasAudio) {
+                val session = (e as? CodecEngine)?.micSession ?: 0
+                micBusy = runCatching { am.activeRecordingConfigurations.any { c -> c.isClientSilenced && (session == 0 || c.clientAudioSessionId == session) } }.getOrDefault(false)
+                if (micBusy && !warnedMic) { warnedMic = true; toast(getString(R.string.mic_busy)) }
+            }
+            Rec.set(null) { it.copy(fps = fps, hot = hot, micBusy = micBusy) }
+            val note = "$fps|$hot|$micBusy|${s.phase}"
+            if (note != lastNote && (fps < 0 || System.currentTimeMillis() / 1000 % 2 == 0L || hot || micBusy)) { lastNote = note; notify(recNotification()) }
+        }
+    }
+
+    /** The current file reached the size limit: the next one takes over without a pause. */
+    private fun rotate(e: CodecEngine) {
+        val old = out ?: return
+        val next = runCatching { Storage.newVideo(this, p) }.getOrNull() ?: return
+        out = next
+        e.rotate(next) { ok -> partDone(old, ok) }
+    }
+
+    private fun partDone(o: Storage.Out, ok: Boolean) {
+        val good = ok && o.playable()
+        val uri = if (good) runCatching { o.commit() }.getOrNull() else { o.discard(); null }
+        if (uri != null) main.post {
+            Rec.set(null) { it.copy(parts = it.parts + 1, lastSaved = uri) }
+            toast(getString(R.string.part_saved, Rec.state.value.parts))
+        }
+    }
+
+    private fun setup(e: Engine) {
+        if (e is RecorderEngine && p.sizeLimitMb > 0) {
+            e.limit = p.sizeLimitMb * 1_000_000L
+            e.nextFile = { runCatching { Storage.newVideo(this, p) }.getOrNull() }
+            e.fileDone = { o, ok -> Thread { partDone(o, ok) }.start() }
         }
     }
 
@@ -377,7 +449,7 @@ class CaptureService : LifecycleService() {
         Rec.set(this) { it.copy(phase = Phase.STOPPING) }
         removeExtras()
         val e = engine
-        val o = out
+        val o = (e as? RecorderEngine)?.current ?: out
         val v = vd
         val mp = projection
         vd = null; engine = null; out = null; projection = null
@@ -416,6 +488,8 @@ class CaptureService : LifecycleService() {
     private fun removeExtras() {
         countdown?.hide(); countdown = null
         bubble?.hide(); bubble = null
+        textBadge?.hide(); textBadge = null
+        logoBadge?.hide(); logoBadge = null
         draw?.hide(); draw = null
         cam?.hide(); cam = null
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }; screenReceiver = null
@@ -519,7 +593,13 @@ class CaptureService : LifecycleService() {
         val b = NotificationCompat.Builder(this, App.CH_REC)
             .setSmallIcon(R.drawable.ic_stat_rec)
             .setContentTitle(getString(if (paused) R.string.n_paused else R.string.n_recording))
-            .setContentText(if (paused) getString(R.string.n_paused_text, Rec.clock(s.elapsed())) else getString(R.string.n_recording_text))
+            .setContentText(when {
+                paused -> getString(R.string.n_paused_text, Rec.clock(s.elapsed()))
+                s.micBusy -> getString(R.string.mic_busy_short)
+                s.hot -> getString(R.string.hot_short)
+                s.w > 0 -> "${s.w}×${s.h} · " + (if (s.fps >= 0) getString(R.string.fps_real, s.fps, s.fpsChosen) else "${s.fpsChosen} FPS") + " · ${s.codec}"
+                else -> getString(R.string.n_recording_text)
+            })
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)

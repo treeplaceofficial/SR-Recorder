@@ -1,6 +1,45 @@
 package com.recora.app.ui
 
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Support
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Support
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.recora.app.rec.CaptureService
+import com.recora.app.rec.Phase
+import com.recora.app.rec.ProjectionActivity
+import com.recora.app.rec.RecState
+import com.recora.app.ui.settings.SettingsScreen
+import com.recora.app.ui.shots.ShotsScreen
+import com.recora.app.ui.support.SupportScreen
+import com.recora.app.ui.theme.Blue
+import com.recora.app.ui.theme.RecRed
+import com.recora.app.ui.trim.TrimScreen
+import com.recora.app.ui.videos.VideosScreen
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,19 +53,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -51,10 +84,7 @@ import com.recora.app.core.Crash
 import com.recora.app.media.Item
 import com.recora.app.rec.BubbleService
 import com.recora.app.rec.Rec
-import com.recora.app.ui.home.HomeScreen
-import com.recora.app.ui.library.LibraryScreen
 import com.recora.app.ui.player.Viewer
-import com.recora.app.ui.settings.SettingsScreen
 import com.recora.app.ui.theme.RecoraTheme
 import com.recora.app.ui.theme.isDark
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -89,8 +119,25 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 Lib.refresh(this@MainActivity)
+                // Files changed elsewhere (a gallery, a file manager, the media store coming up) show here too.
+                val again = Runnable { Lib.refresh(this@MainActivity) }
+                val watcher = object : android.database.ContentObserver(android.os.Handler(mainLooper)) {
+                    override fun onChange(selfChange: Boolean) {
+                        window.decorView.removeCallbacks(again)
+                        window.decorView.postDelayed(again, 800)
+                    }
+                }
+                runCatching {
+                    contentResolver.registerContentObserver(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, watcher)
+                    contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, watcher)
+                }
+                try {
                 // A new recording or screenshot appears in the library at once.
-                Rec.state.map { it.lastSaved to it.lastShot }.distinctUntilChanged().collect { Lib.refresh(this@MainActivity) }
+                    Rec.state.map { it.lastSaved to it.lastShot }.distinctUntilChanged().collect { Lib.refresh(this@MainActivity) }
+                } finally {
+                    runCatching { contentResolver.unregisterContentObserver(watcher) }
+                    window.decorView.removeCallbacks(again)
+                }
             }
         }
         lifecycleScope.launch {
@@ -120,47 +167,75 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** What the viewer shows: a file, whether trimming opens at once, whether it came from outside the app. */
+private data class Open(val item: Item, val trim: Boolean = false, val outside: Boolean = false)
+
 @Composable
 private fun Root(fromOutside: Item?, consumed: () -> Unit) {
+    val ctx = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var open by androidx.compose.runtime.remember { mutableStateOf<Item?>(null) }
-    LaunchedEffect(fromOutside) { if (fromOutside != null) { open = fromOutside; consumed() } }
+    var open by remember { mutableStateOf<Open?>(null) }
+    LaunchedEffect(fromOutside) { if (fromOutside != null) { open = Open(fromOutside); consumed() } }
     BackHandler(open == null && tab != 0) { tab = 0 }
+    val s by Rec.state.collectAsState()
+    val p = prefs()
+    // Permissions are asked when they are needed: notifications and the microphone at the first recording.
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        save { it.copy(welcomed = true) }
+        ProjectionActivity.start(ctx, CaptureService.MODE_RECORD)
+    }
+    val record = {
+        val need = buildList {
+            if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !p.welcomed) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (p.hasAudio && p.needsMic && ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && !p.welcomed) add(Manifest.permission.RECORD_AUDIO)
+            if (p.cam && ctx.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED && !p.welcomed) add(Manifest.permission.CAMERA)
+        }
+        if (need.isNotEmpty()) ask.launch(need.toTypedArray()) else ProjectionActivity.start(ctx, CaptureService.MODE_RECORD)
+    }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surface,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                     val items = listOf(
-                        Triple(R.string.tab_home, Icons.Rounded.Home, Icons.Outlined.Home),
-                        Triple(R.string.tab_library, Icons.Rounded.VideoLibrary, Icons.Outlined.VideoLibrary),
+                        Triple(R.string.videos, Icons.Rounded.Videocam, Icons.Outlined.Videocam),
+                        Triple(R.string.screenshots, Icons.Rounded.Image, Icons.Outlined.Image),
                         Triple(R.string.tab_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
+                        Triple(R.string.trim_tab, Icons.Rounded.ContentCut, Icons.Outlined.ContentCut),
+                        Triple(R.string.support, Icons.Rounded.Support, Icons.Outlined.Support),
                     )
                     items.forEachIndexed { i, (label, on, off) ->
                         NavigationBarItem(
                             selected = tab == i, onClick = { tab = i },
-                            icon = { Icon(if (tab == i) on else off, null) },
-                            label = { Text(stringResource(label)) },
+                            icon = { Icon(if (tab == i) on else off, stringResource(label)) },
+                            label = { Text(stringResource(label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
+                            alwaysShowLabel = false,
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = Color.Transparent,
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                         )
                     }
                 }
             },
+            floatingActionButton = { if (Chrome.fab.value || s.busy) RecordFab(s, onRecord = record) },
         ) { pad ->
             AnimatedContent(
                 targetState = tab,
-                transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    (fadeIn(tween(220, delayMillis = 40)) + slideInHorizontally(tween(260)) { it / 12 * dir }) togetherWith
-                        (fadeOut(tween(140)) + slideOutHorizontally(tween(260)) { -it / 12 * dir })
-                },
+                transitionSpec = { fadeIn(tween(200, delayMillis = 30)) togetherWith fadeOut(tween(120)) },
                 label = "tabs",
                 modifier = Modifier.padding(pad),
             ) { t ->
                 when (t) {
-                    0 -> HomeScreen(onOpen = { open = it }, onAll = { tab = 1 }, onSettings = { tab = 2 })
-                    1 -> LibraryScreen(onOpen = { open = it })
-                    else -> SettingsScreen()
+                    0 -> VideosScreen(onOpen = { item, trim -> open = Open(item, trim) }, onSettings = { tab = 2 })
+                    1 -> ShotsScreen(onOpen = { open = Open(it) })
+                    2 -> SettingsScreen()
+                    3 -> TrimScreen(onTrim = { item, outside -> open = Open(item, trim = true, outside = outside) })
+                    else -> SupportScreen()
                 }
             }
         }
@@ -168,8 +243,36 @@ private fun Root(fromOutside: Item?, consumed: () -> Unit) {
             targetState = open,
             transitionSpec = { (fadeIn(tween(200)) + scaleIn(tween(240), initialScale = 0.96f)) togetherWith (fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.98f)) },
             label = "viewer",
-        ) { item ->
-            if (item != null) Viewer(item, onClose = { open = null })
+        ) { o ->
+            if (o != null) Viewer(o.item, trim = o.trim, outside = o.outside, onClose = { open = null })
+        }
+    }
+}
+
+/** The blue record button of the original; red with a square while recording. */
+@Composable
+private fun RecordFab(s: RecState, onRecord: () -> Unit) {
+    val ctx = LocalContext.current
+    val live = s.recording || s.phase == Phase.COUNTDOWN || s.phase == Phase.STARTING
+    val color by animateColorAsState(if (live) RecRed else Blue, label = "fab")
+    val desc = stringResource(if (live) R.string.stop else R.string.record)
+    FloatingActionButton(
+        onClick = {
+            when {
+                live -> CaptureService.send(ctx, CaptureService.ACTION_STOP)
+                !s.busy -> onRecord()
+            }
+        },
+        shape = CircleShape,
+        containerColor = color,
+        contentColor = Color.White,
+        modifier = Modifier.size(60.dp).semantics { contentDescription = desc },
+    ) {
+        when {
+            s.phase == Phase.COUNTDOWN -> Text(s.countdown.toString(), style = MaterialTheme.typography.titleLarge)
+            s.phase == Phase.STOPPING || s.phase == Phase.STARTING || s.phase == Phase.SHOOTING -> CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.5.dp)
+            live -> Icon(Icons.Rounded.Stop, null, Modifier.size(30.dp))
+            else -> Icon(Icons.Rounded.Videocam, null, Modifier.size(28.dp))
         }
     }
 }

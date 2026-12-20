@@ -77,6 +77,9 @@ import com.recora.app.ui.Lib
 import com.recora.app.ui.fmtDur
 import com.recora.app.ui.library.Actions
 import com.recora.app.ui.library.RenameDialog
+import com.recora.app.ui.library.InfoDialog
+import com.recora.app.ui.library.DeleteDialog
+import androidx.compose.material.icons.outlined.Info
 import com.recora.app.ui.library.rememberDeleter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -85,10 +88,12 @@ import kotlinx.coroutines.withContext
 
 /** A recording with a player and trimming, or a screenshot that can be zoomed. */
 @Composable
-fun Viewer(item: Item, onClose: () -> Unit) {
+fun Viewer(item: Item, trim: Boolean = false, outside: Boolean = false, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val delete = rememberDeleter(onClose)
     var renaming by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val bar: @Composable () -> Unit = {
         Row(
@@ -97,9 +102,12 @@ fun Viewer(item: Item, onClose: () -> Unit) {
         ) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
             Text(item.name, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(onClick = { Actions.share(ctx, item) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = Color.White) }
-            IconButton(onClick = { renaming = true }) { Icon(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.rename), tint = Color.White) }
-            IconButton(onClick = { delete(item) }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = Color.White) }
+            if (!outside) {
+                IconButton(onClick = { Actions.share(ctx, item) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = Color.White) }
+                IconButton(onClick = { info = true }) { Icon(Icons.Outlined.Info, stringResource(R.string.info), tint = Color.White) }
+                IconButton(onClick = { renaming = true }) { Icon(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.rename), tint = Color.White) }
+                IconButton(onClick = { asking = true }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = Color.White) }
+            }
         }
     }
     Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
@@ -107,7 +115,7 @@ fun Viewer(item: Item, onClose: () -> Unit) {
             // The picture stands below the bar, so nothing of the recording hides under it.
             Column(Modifier.fillMaxSize()) {
                 bar()
-                VideoPart(item, Modifier.weight(1f))
+                VideoPart(item, trim, Modifier.weight(1f))
             }
         } else {
             Box(Modifier.fillMaxSize()) {
@@ -117,6 +125,8 @@ fun Viewer(item: Item, onClose: () -> Unit) {
         }
     }
     if (renaming) RenameDialog(item) { renaming = false }
+    if (info) InfoDialog(item) { info = false }
+    if (asking) DeleteDialog(1, { asking = false }) { delete(listOf(item)) }
 }
 
 @Composable
@@ -159,7 +169,7 @@ private fun ImagePart(item: Item) {
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun VideoPart(item: Item, modifier: Modifier = Modifier) {
+private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val player = remember {
@@ -171,7 +181,7 @@ private fun VideoPart(item: Item, modifier: Modifier = Modifier) {
     }
     DisposableEffect(player) { onDispose { player.release() } }
     var duration by remember { mutableLongStateOf(item.duration) }
-    var trimming by remember { mutableStateOf(false) }
+    var trimming by remember { mutableStateOf(startTrim) }
     var range by remember { mutableStateOf(0f..1f) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }

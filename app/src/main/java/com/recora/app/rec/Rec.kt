@@ -29,6 +29,20 @@ data class RecState(
     val error: String? = null,
     val camOn: Boolean = false,
     val drawOn: Boolean = false,
+    /** What really goes into the file: size, chosen and measured frame rate, codec, sound. */
+    val w: Int = 0,
+    val h: Int = 0,
+    val fpsChosen: Int = 0,
+    /** Frames per second really written in the last second; -1 when the engine cannot tell. */
+    val fps: Int = -1,
+    val codec: String = "",
+    val sound: Int = 0,
+    val engineName: Int = 0,
+    /** The system gave the microphone to another app (a voice chat): only silence comes from it. */
+    val micBusy: Boolean = false,
+    val hot: Boolean = false,
+    /** Files saved during this recording because of the size limit. */
+    val parts: Int = 0,
 ) {
     val busy get() = phase != Phase.IDLE
     val recording get() = phase == Phase.RECORDING || phase == Phase.PAUSED

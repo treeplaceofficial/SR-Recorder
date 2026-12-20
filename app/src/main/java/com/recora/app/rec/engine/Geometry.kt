@@ -35,7 +35,7 @@ object Geometry {
     /** Bits per second that keep screen text sharp without wasting space. */
     fun autoBitrate(w: Int, h: Int, fps: Int, hevc: Boolean): Int {
         val bpp = if (hevc) 0.07 else 0.11
-        val v = w.toDouble() * h * fps.coerceIn(10, 144) * bpp
+        val v = w.toDouble() * h * fps.coerceIn(10, 240) * bpp
         return v.toLong().coerceIn(1_500_000L, 80_000_000L).toInt()
     }
 

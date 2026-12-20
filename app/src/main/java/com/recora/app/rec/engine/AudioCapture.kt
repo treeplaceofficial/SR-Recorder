@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.AudioTimestamp
@@ -19,14 +20,14 @@ import android.util.Log
 import com.recora.app.core.Prefs
 
 /**
- * Microphone, the phone's own sound (Android 10+, only from apps that allow it), or both mixed,
- * encoded to AAC and handed to the muxer with times on the same clock as the picture.
+ * Microphone, the phone's own sound (Android 10+, only from apps that allow it), or both —
+ * mixed into one track or kept as two — encoded to AAC with times on the same clock as the picture.
  */
 class AudioCapture(
     private val ctx: Context,
     private val projection: MediaProjection?,
     private val p: Prefs,
-    private val mux: Mux,
+    private val mux: MuxRef,
     private val clock: PauseClock,
     private val baseUs: Long,
 ) {
@@ -36,13 +37,20 @@ class AudioCapture(
         const val NOTE_NO_MIC = 1
         const val NOTE_NO_INNER = 2
         const val NOTE_NO_PERMISSION = 3
+
+        /** Whether this phone offers a microphone without its processing (noise cancelling, gain). */
+        fun hasRaw(ctx: Context): Boolean =
+            ctx.getSystemService(AudioManager::class.java).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
     }
 
     private val rate = p.sampleRate
     private val channels = if (p.stereo) 2 else 1
     @Volatile private var mic: AudioRecord? = null
     @Volatile private var inner: AudioRecord? = null
+    /** The main sound track: the microphone, the phone, or both mixed. */
     private var enc: MediaCodec? = null
+    /** The phone's sound on its own track (split mode). */
+    private var enc2: MediaCodec? = null
     private var thread: Thread? = null
     @Volatile private var running = false
     @Volatile var failed: Throwable? = null
@@ -50,7 +58,9 @@ class AudioCapture(
     var note = NOTE_NONE
         private set
 
-    val ready get() = enc != null && (mic != null || inner != null)
+    /** How many sound tracks the file gets. */
+    val tracks get() = (if (enc != null) 1 else 0) + (if (enc2 != null) 1 else 0)
+    private val split get() = enc2 != null
 
     private fun format() = AudioFormat.Builder()
         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -64,8 +74,16 @@ class AudioCapture(
         return maxOf(if (min > 0) min * 2 else 8192, rate * channels * 2 / 2)
     }
 
+    private fun encoder(): MediaCodec? = runCatching {
+        val f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
+            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            setInteger(MediaFormat.KEY_BIT_RATE, p.audioBitrate.coerceIn(64, 320) * 1000)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+        }
+        MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply { configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE) }
+    }.onFailure { Log.e(TAG, "aac", it) }.getOrNull()
+
     /** Opens what can be opened. False when there is no sound at all. */
-    @SuppressLint("MissingPermission")
     fun prepare(): Boolean {
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             note = NOTE_NO_PERMISSION
@@ -80,28 +98,23 @@ class AudioCapture(
             if (inner == null) note = NOTE_NO_INNER
         }
         if (mic == null && inner == null) return false
-        enc = runCatching {
-            val f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
-                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, p.audioBitrate.coerceIn(64, 320) * 1000)
-                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
-            }
-            MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply { configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE) }
-        }.onFailure { Log.e(TAG, "aac", it) }.getOrNull()
+        enc = encoder()
         if (enc == null) { releaseRecords(); return false }
+        if (p.split && mic != null && inner != null) enc2 = encoder()
         return true
     }
 
     fun start() {
         val e = enc ?: return
         e.start()
+        enc2?.start()
         mic?.startRecording()
         inner?.startRecording()
         running = true
-        thread = Thread({ loop(e) }, "rec-audio").apply { priority = Thread.MAX_PRIORITY; start() }
+        thread = Thread({ loop(e, enc2) }, "rec-audio").apply { priority = Thread.MAX_PRIORITY; start() }
     }
 
-    private fun loop(e: MediaCodec) {
+    private fun loop(e: MediaCodec, e2: MediaCodec?) {
         val frames = 1024
         val n = frames * channels
         val a = ShortArray(n)
@@ -115,14 +128,17 @@ class AudioCapture(
         var lastPts = -1L
         val stamp = AudioTimestamp()
         val info = MediaCodec.BufferInfo()
+        val info2 = MediaCodec.BufferInfo()
         try {
             while (running) {
                 val got: Int
                 val m = mic
                 val i = inner
+                var withInner = false
                 if (m != null) {
                     got = m.read(a, 0, n)
                     if (got <= 0) { if (got < 0) broken(got, true); continue }
+                    Mix.gain(a, got, micGain)
                     if (i != null) {
                         // The inner sound may come in bursts or not at all when nothing plays: never wait for it.
                         val room = fifo.size - fifoLen
@@ -134,8 +150,9 @@ class AudioCapture(
                         System.arraycopy(fifo, 0, b, 0, take)
                         System.arraycopy(fifo, take, fifo, 0, fifoLen - take)
                         fifoLen -= take
-                        Mix.into(a, b, got, micGain)
-                    } else Mix.gain(a, got, micGain)
+                        withInner = true
+                        if (e2 == null) Mix.into(a, b, got, 1f)
+                    }
                 } else if (i != null) {
                     got = i.read(a, 0, n)
                     if (got <= 0) { if (got < 0) broken(got, false); continue }
@@ -144,7 +161,7 @@ class AudioCapture(
                 if (restarted) { restarted = false; framesRead = 0; anchor = -1 }
                 val first = framesRead
                 framesRead += count
-                if (clock.paused) { anchor = -1; drain(e, info, false); continue }
+                if (clock.paused) { anchor = -1; drain(e, info, false, Mux.AUDIO); if (e2 != null) drain(e2, info2, false, Mux.AUDIO2); continue }
                 val nowUs = System.nanoTime() / 1000
                 // The system says when a frame was heard; that time is on the same clock as the picture.
                 val src = m ?: i
@@ -158,17 +175,26 @@ class AudioCapture(
                 if (pts <= lastPts) pts = lastPts + 1
                 lastPts = pts
                 feed(e, a, got, pts)
-                drain(e, info, false)
+                drain(e, info, false, Mux.AUDIO)
+                if (e2 != null && withInner) {
+                    feed(e2, b, got, pts)
+                    drain(e2, info2, false, Mux.AUDIO2)
+                }
             }
-            // end of stream
-            val idx = e.dequeueInputBuffer(10_000)
-            if (idx >= 0) e.queueInputBuffer(idx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-            drain(e, info, true)
+            end(e, info, Mux.AUDIO)
+            if (e2 != null) end(e2, info2, Mux.AUDIO2)
         } catch (t: Throwable) {
             Log.e(TAG, "loop", t)
             failed = t
-            mux.abandon(Mux.AUDIO)
+            mux.m.abandon(Mux.AUDIO)
+            mux.m.abandon(Mux.AUDIO2)
         }
+    }
+
+    private fun end(e: MediaCodec, info: MediaCodec.BufferInfo, kind: Int) {
+        val idx = e.dequeueInputBuffer(10_000)
+        if (idx >= 0) e.queueInputBuffer(idx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        drain(e, info, true, kind)
     }
 
     private var errors = 0
@@ -191,10 +217,20 @@ class AudioCapture(
     }
 
     @SuppressLint("MissingPermission")
-    private fun openMic(): AudioRecord? = runCatching {
-        AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC).setAudioFormat(format()).setBufferSizeInBytes(bufSize()).build()
-            .takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: error("mic not initialized")
-    }.onFailure { Log.w(TAG, "mic", it) }.getOrNull()
+    private fun openMic(): AudioRecord? {
+        val sources = buildList {
+            if (p.micRaw && hasRaw(ctx)) add(MediaRecorder.AudioSource.UNPROCESSED)
+            add(MediaRecorder.AudioSource.MIC)
+        }
+        for (src in sources) {
+            val r = runCatching {
+                AudioRecord.Builder().setAudioSource(src).setAudioFormat(format()).setBufferSizeInBytes(bufSize()).build()
+                    .takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: error("mic not initialized")
+            }.onFailure { Log.w(TAG, "mic $src", it) }.getOrNull()
+            if (r != null) return r
+        }
+        return null
+    }
 
     @SuppressLint("MissingPermission")
     private fun openInner(): AudioRecord? {
@@ -231,12 +267,12 @@ class AudioCapture(
         }
     }
 
-    private fun drain(e: MediaCodec, info: MediaCodec.BufferInfo, toEnd: Boolean) {
+    private fun drain(e: MediaCodec, info: MediaCodec.BufferInfo, toEnd: Boolean, kind: Int) {
         val until = System.currentTimeMillis() + 1500
         while (true) {
             val idx = e.dequeueOutputBuffer(info, if (toEnd) 10_000 else 0)
             when {
-                idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> mux.add(Mux.AUDIO, e.outputFormat)
+                idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> mux.m.add(kind, e.outputFormat)
                 idx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!toEnd || System.currentTimeMillis() > until) return
                 idx >= 0 -> {
                     val buf = e.getOutputBuffer(idx)
@@ -244,7 +280,7 @@ class AudioCapture(
                         val t = clock.map(info.presentationTimeUs)
                         if (t >= 0 && t >= baseUs) {
                             info.presentationTimeUs = t - baseUs
-                            mux.write(Mux.AUDIO, buf, info)
+                            mux.m.write(kind, buf, info)
                         }
                     }
                     e.releaseOutputBuffer(idx, false)
@@ -253,6 +289,9 @@ class AudioCapture(
             }
         }
     }
+
+    /** The microphone session, to tell whether the system silenced it for another app. */
+    val micSession get() = mic?.audioSessionId ?: 0
 
     fun stop() {
         running = false
@@ -269,5 +308,6 @@ class AudioCapture(
     fun release() {
         releaseRecords()
         runCatching { enc?.stop() }; runCatching { enc?.release() }; enc = null
+        runCatching { enc2?.stop() }; runCatching { enc2?.release() }; enc2 = null
     }
 }

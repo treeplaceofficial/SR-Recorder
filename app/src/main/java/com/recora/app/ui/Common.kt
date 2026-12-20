@@ -4,11 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,16 +18,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -46,12 +49,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.recora.app.App
@@ -82,8 +87,15 @@ object Lib {
         val c = ctx.applicationContext
         App.app.scope.launch(Dispatchers.IO) {
             val p = App.app.settings.now()
-            videos.value = runCatching { Storage.list(c, p, true) }.getOrDefault(videos.value)
-            shots.value = runCatching { Storage.list(c, p, false) }.getOrDefault(shots.value)
+            // Right after the phone starts the media store may not answer yet: ask again a few times.
+            for (attempt in 0 until 5) {
+                val v = runCatching { Storage.list(c, p, true) }
+                val s = runCatching { Storage.list(c, p, false) }
+                v.getOrNull()?.let { videos.value = it }
+                s.getOrNull()?.let { shots.value = it }
+                if (v.isSuccess && s.isSuccess) break
+                kotlinx.coroutines.delay(1500L * (attempt + 1))
+            }
             loaded.value = true
         }
     }
@@ -106,33 +118,33 @@ fun Thumb(item: Item, modifier: Modifier = Modifier) {
     }
 }
 
+// ---------- settings rows, in the original's style: blue icon, title, grey summary ----------
+
+/** A section title in capitals, as in the original. */
 @Composable
-fun Section(title: String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        if (title != null) Text(
-            title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp, top = 10.dp)
-        )
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.animateContentSize()) { content() }
-        }
-    }
+fun Header(text: String) {
+    Text(
+        text.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 6.dp),
+    )
+}
+
+/** The dark band between sections. */
+@Composable
+fun Gap() {
+    Spacer(Modifier.fillMaxWidth().height(10.dp).background(MaterialTheme.colorScheme.background))
 }
 
 @Composable
 fun ItemRow(icon: ImageVector?, title: String, sub: String?, enabled: Boolean = true, onClick: (() -> Unit)?, trailing: @Composable (() -> Unit)? = null) {
     val m = if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier
-    Row(
-        m.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(18.dp))
+    Row(m.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 15.dp, bottom = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(52.dp)) {
+            if (icon != null) Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, modifier = Modifier.size(26.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
     }
@@ -145,30 +157,32 @@ fun SwitchRow(icon: ImageVector?, title: String, sub: String?, checked: Boolean,
     }
 }
 
+/** A row that opens a list to choose from. [title] may show the value, as the original does ("Bitrate (60 Mbps)"). */
 @Composable
-fun ChoiceRow(icon: ImageVector?, title: String, options: List<String>, selected: Int, enabled: Boolean = true, sub: String? = null, onSelect: (Int) -> Unit) {
+fun ChoiceRow(icon: ImageVector?, title: String, options: List<String>, selected: Int, enabled: Boolean = true, sub: String? = null, disabled: Set<Int> = emptySet(), onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    ItemRow(icon, title, (options.getOrNull(selected) ?: "—") + (sub?.let { "\n$it" } ?: ""), enabled, onClick = { open = true })
-    if (open) ChoiceDialog(title, options, selected, onDismiss = { open = false }) { open = false; onSelect(it) }
+    ItemRow(icon, title, sub ?: options.getOrNull(selected) ?: "—", enabled, onClick = { open = true })
+    if (open) ChoiceDialog(title, options, selected, disabled, onDismiss = { open = false }) { open = false; onSelect(it) }
 }
 
 @Composable
-fun ChoiceDialog(title: String, options: List<String>, selected: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+fun ChoiceDialog(title: String, options: List<String>, selected: Int, disabled: Set<Int> = emptySet(), onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEachIndexed { i, o ->
+                    val on = i !in disabled
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .selectable(i == selected, role = Role.RadioButton) { onSelect(i) }
+                            .selectable(i == selected, enabled = on, role = Role.RadioButton) { onSelect(i) }
                             .padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = i == selected, onClick = null)
+                        RadioButton(selected = i == selected, onClick = null, enabled = on)
                         Spacer(Modifier.width(14.dp))
-                        Text(o, style = MaterialTheme.typography.bodyLarge)
+                        Text(o, style = MaterialTheme.typography.bodyLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
                     }
                 }
             }
@@ -178,33 +192,143 @@ fun ChoiceDialog(title: String, options: List<String>, selected: Int, onDismiss:
 }
 
 @Composable
+fun TextDialog(title: String, value: String, number: Boolean = false, hint: String? = null, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    var v by remember { mutableStateOf(value) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                OutlinedTextField(v, { v = it }, singleLine = !number || true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default)
+                if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(v) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
 fun SliderRow(icon: ImageVector?, title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, label: (Float) -> String, onDone: (Float) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(18.dp))
+            Box(Modifier.width(52.dp)) {
+                if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
             }
             Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(label(v), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         Slider(value = v, onValueChange = { v = it }, valueRange = range, steps = steps, onValueChangeFinished = { onDone(v) },
-            modifier = Modifier.padding(start = if (icon != null) 40.dp else 0.dp))
+            modifier = Modifier.padding(start = 52.dp))
     }
 }
 
+/** Colors to pick from for the banner text and its background. */
+val Swatches = listOf(
+    0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFFFF3B30.toInt(), 0xFFFFCC00.toInt(), 0xFF34C759.toInt(),
+    0xFF0A7CFF.toInt(), 0xFFAF52DE.toInt(), 0x99000000.toInt(), 0x00000000,
+)
+
 @Composable
-fun Line() {
-    Box(Modifier.fillMaxWidth().padding(start = 58.dp).size(height = 0.5.dp, width = 0.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
+fun ColorDialog(title: String, value: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Swatches.chunked(5).let { rows ->
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rows.forEach { r ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                r.forEach { c ->
+                                    Box(
+                                        Modifier.size(42.dp).clip(RoundedCornerShape(21.dp))
+                                            .background(if (c == 0) MaterialTheme.colorScheme.surfaceVariant else Color(c))
+                                            .clickable { onPick(c) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (c == value) Box(Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(if (c == 0xFFFFFFFF.toInt()) Color.Black else Color.White))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 @Composable
 fun Hint(text: String, action: String?, onAction: (() -> Unit)?, modifier: Modifier = Modifier) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.weight(1f))
             if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
         }
     }
+}
+
+// ---------- bars and small helpers shared by the tabs ----------
+
+/** The top bar of a tab: a title on the plain background, as in the original. */
+@Composable
+fun TopBar(title: String, nav: (@Composable () -> Unit)? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).statusBarsPadding().height(60.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (nav != null) nav() else Spacer(Modifier.width(16.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        actions()
+    }
+}
+
+fun openOverlaySettings(ctx: Context) {
+    runCatching {
+        ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+fun openIntent(ctx: Context, i: android.content.Intent): Boolean = runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
+/** The screen as the recording sees it (all of it, system bars included). */
+fun screenSize(ctx: Context): com.recora.app.rec.engine.Geometry.Size {
+    val d = ctx.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)
+    val pt = android.graphics.Point()
+    @Suppress("DEPRECATION") d.getRealSize(pt)
+    return com.recora.app.rec.engine.Geometry.Size(pt.x, pt.y)
+}
+
+/** Picture size, bits per second of picture and sound, for the chosen settings. */
+data class Plan(val w: Int, val h: Int, val videoBps: Long, val audioBps: Long) {
+    val bytesPerSecond get() = (videoBps + audioBps) / 8
+}
+
+fun plan(ctx: Context, p: Prefs): Plan {
+    val s = screenSize(ctx)
+    val t = com.recora.app.rec.engine.Geometry.target(s.w, s.h, p.orientation, p.resolution)
+    val v = if (p.bitrate > 0) p.bitrate * 1000L else com.recora.app.rec.engine.Geometry.autoBitrate(t.w, t.h, p.fps, p.hevc).toLong()
+    val tracks = if (!p.hasAudio) 0 else if (p.split && p.audio == Prefs.AUDIO_BOTH) 2 else 1
+    return Plan(t.w, t.h, v, p.audioBitrate * 1000L * tracks)
+}
+
+fun fmtHours(ctx: Context, seconds: Long): String {
+    val h = seconds / 3600
+    val m = seconds % 3600 / 60
+    return if (h > 0) ctx.getString(R.string.hours_minutes, h, m) else ctx.getString(R.string.minutes, m.toInt().coerceAtLeast(1))
+}
+
+/** The highest refresh rate the screen offers: the screen gives no more new frames than this. */
+fun displayHz(ctx: Context): Int = runCatching {
+    val d = ctx.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)
+    kotlin.math.round(d.supportedModes.maxOf { it.refreshRate }).toInt()
+}.getOrDefault(60)
+
+/** Parts of the main screen a tab may ask to hide for a moment. */
+object Chrome {
+    val fab = androidx.compose.runtime.mutableStateOf(true)
 }

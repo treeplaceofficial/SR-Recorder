@@ -20,6 +20,14 @@ class RecorderEngine(
     private val r: MediaRecorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else @Suppress("DEPRECATION") MediaRecorder()
     private var mic = false
     private var started = false
+    private var pending: Storage.Out? = null
+    /** A size limit in bytes; the recorder starts the next file itself when it nears it. */
+    var limit = 0L
+    var nextFile: (() -> Storage.Out?)? = null
+    /** A file before the current one is finished: (its output, complete). */
+    var fileDone: ((Storage.Out, Boolean) -> Unit)? = null
+    var current: Storage.Out = out
+        private set
     override var onError: ((Throwable) -> Unit)? = null
     override val surface: Surface get() = r.surface
     override val hasAudio get() = mic
@@ -41,6 +49,23 @@ class RecorderEngine(
             r.setAudioChannels(if (prefs.stereo) 2 else 1)
         }
         r.setOnErrorListener { _, what, extra -> onError?.invoke(IllegalStateException("MediaRecorder error $what/$extra")) }
+        if (limit > 0) {
+            r.setMaxFileSize(limit)
+            r.setOnInfoListener { _, what, _ ->
+                when (what) {
+                    MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_APPROACHING -> runCatching {
+                        nextFile?.invoke()?.let { n -> r.setNextOutputFile(n.pfd.fileDescriptor); pending = n }
+                    }
+                    MediaRecorder.MEDIA_RECORDER_INFO_NEXT_OUTPUT_FILE_STARTED -> {
+                        val done = current
+                        pending?.let { current = it }
+                        pending = null
+                        fileDone?.invoke(done, true)
+                    }
+                    MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED -> onError?.invoke(IllegalStateException("size limit"))
+                }
+            }
+        }
         r.prepare()
     }
 

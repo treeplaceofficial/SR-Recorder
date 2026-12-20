@@ -22,7 +22,7 @@ import kotlinx.coroutines.runBlocking
 data class Prefs(
     // video
     val resolution: Int = 0,          // short side in px; 0 = as the screen
-    val fps: Int = 30,
+    val fps: Int = 60,
     val bitrate: Int = 0,             // kbps; 0 = chosen from size and fps
     val hevc: Boolean = false,
     val orientation: Int = 0,         // 0 as now, 1 portrait, 2 landscape
@@ -52,10 +52,10 @@ data class Prefs(
     val shotQuality: Int = 95,
     // files
     val folder: String = "",          // SAF tree uri; empty = Movies/Recora and Pictures/Recora
-    val namePattern: String = "yyyyMMdd_HHmmss",
+    val namePattern: String = "yyyy_MM_dd_HH_mm_ss",
     // look
     val theme: Int = 0,               // 0 system, 1 light, 2 dark
-    val dynamic: Boolean = true,
+    val dynamic: Boolean = false,
     val black: Boolean = false,
     // drawing
     val penColor: Int = 0xFFFF3B30.toInt(),
@@ -67,6 +67,31 @@ data class Prefs(
     val camY: Float = 0.6f,
     // first run
     val welcomed: Boolean = false,
+    // 1.1: as in the original app
+    val profile: Int = 0,             // 0 own, 1 stability, 2 balance, 3 maximum
+    val prefix: String = "Recora",
+    val micRaw: Boolean = false,      // unprocessed microphone where the phone has it
+    val split: Boolean = false,       // microphone and phone sound as two tracks
+    val sizeLimitMb: Int = 0,         // a new file starts when one reaches this size; 0 = off
+    val simpleBubble: Boolean = false,// a dot controlled by gestures instead of the row of buttons
+    val bubbleSize: Int = 1,
+    val bubbleAlpha: Float = 0.55f,
+    val bubbleLock: Boolean = false,
+    val textOn: Boolean = false,
+    val text: String = "",
+    val textSize: Int = 18,
+    val textColor: Int = 0xFFFFFFFF.toInt(),
+    val textBg: Int = 0x99000000.toInt(),
+    val textLock: Boolean = false,
+    val textX: Float = 0.5f,
+    val textY: Float = 0.08f,
+    val logoOn: Boolean = false,
+    val logoSize: Int = 96,
+    val logoAlpha: Float = 1f,
+    val logoLock: Boolean = false,
+    val logoX: Float = 0.95f,
+    val logoY: Float = 0.08f,
+    val version: Int = 0,
 ) {
     val hasAudio get() = audio != AUDIO_NONE
     val needsMic get() = audio == AUDIO_MIC || audio == AUDIO_BOTH
@@ -121,6 +146,30 @@ class Settings(private val context: Context, scope: CoroutineScope) {
         val camX = floatPreferencesKey("cam_x")
         val camY = floatPreferencesKey("cam_y")
         val welcomed = booleanPreferencesKey("welcomed")
+        val profile = intPreferencesKey("profile")
+        val prefix = stringPreferencesKey("prefix")
+        val micRaw = booleanPreferencesKey("mic_raw")
+        val split = booleanPreferencesKey("split")
+        val sizeLimitMb = intPreferencesKey("size_limit_mb")
+        val simpleBubble = booleanPreferencesKey("simple_bubble")
+        val bubbleSize = intPreferencesKey("bubble_size")
+        val bubbleAlpha = floatPreferencesKey("bubble_alpha")
+        val bubbleLock = booleanPreferencesKey("bubble_lock")
+        val textOn = booleanPreferencesKey("text_on")
+        val text = stringPreferencesKey("text")
+        val textSize = intPreferencesKey("text_size")
+        val textColor = intPreferencesKey("text_color")
+        val textBg = intPreferencesKey("text_bg")
+        val textLock = booleanPreferencesKey("text_lock")
+        val textX = floatPreferencesKey("text_x")
+        val textY = floatPreferencesKey("text_y")
+        val logoOn = booleanPreferencesKey("logo_on")
+        val logoSize = intPreferencesKey("logo_size")
+        val logoAlpha = floatPreferencesKey("logo_alpha")
+        val logoLock = booleanPreferencesKey("logo_lock")
+        val logoX = floatPreferencesKey("logo_x")
+        val logoY = floatPreferencesKey("logo_y")
+        val version = intPreferencesKey("version")
     }
 
     private fun read(p: Preferences): Prefs {
@@ -163,6 +212,30 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             camX = p[K.camX] ?: d.camX,
             camY = p[K.camY] ?: d.camY,
             welcomed = p[K.welcomed] ?: d.welcomed,
+            profile = p[K.profile] ?: d.profile,
+            prefix = p[K.prefix] ?: d.prefix,
+            micRaw = p[K.micRaw] ?: d.micRaw,
+            split = p[K.split] ?: d.split,
+            sizeLimitMb = p[K.sizeLimitMb] ?: d.sizeLimitMb,
+            simpleBubble = p[K.simpleBubble] ?: d.simpleBubble,
+            bubbleSize = p[K.bubbleSize] ?: d.bubbleSize,
+            bubbleAlpha = p[K.bubbleAlpha] ?: d.bubbleAlpha,
+            bubbleLock = p[K.bubbleLock] ?: d.bubbleLock,
+            textOn = p[K.textOn] ?: d.textOn,
+            text = p[K.text] ?: d.text,
+            textSize = p[K.textSize] ?: d.textSize,
+            textColor = p[K.textColor] ?: d.textColor,
+            textBg = p[K.textBg] ?: d.textBg,
+            textLock = p[K.textLock] ?: d.textLock,
+            textX = p[K.textX] ?: d.textX,
+            textY = p[K.textY] ?: d.textY,
+            logoOn = p[K.logoOn] ?: d.logoOn,
+            logoSize = p[K.logoSize] ?: d.logoSize,
+            logoAlpha = p[K.logoAlpha] ?: d.logoAlpha,
+            logoLock = p[K.logoLock] ?: d.logoLock,
+            logoX = p[K.logoX] ?: d.logoX,
+            logoY = p[K.logoY] ?: d.logoY,
+            version = p[K.version] ?: d.version,
         )
     }
 
@@ -187,6 +260,28 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             p[K.dynamic] = n.dynamic; p[K.black] = n.black; p[K.penColor] = n.penColor; p[K.penWidth] = n.penWidth
             p[K.bubbleX] = n.bubbleX; p[K.bubbleY] = n.bubbleY; p[K.camX] = n.camX; p[K.camY] = n.camY
             p[K.welcomed] = n.welcomed
+            p[K.profile] = n.profile; p[K.prefix] = n.prefix; p[K.micRaw] = n.micRaw; p[K.split] = n.split
+            p[K.sizeLimitMb] = n.sizeLimitMb; p[K.simpleBubble] = n.simpleBubble; p[K.bubbleSize] = n.bubbleSize
+            p[K.bubbleAlpha] = n.bubbleAlpha; p[K.bubbleLock] = n.bubbleLock
+            p[K.textOn] = n.textOn; p[K.text] = n.text; p[K.textSize] = n.textSize; p[K.textColor] = n.textColor
+            p[K.textBg] = n.textBg; p[K.textLock] = n.textLock; p[K.textX] = n.textX; p[K.textY] = n.textY
+            p[K.logoOn] = n.logoOn; p[K.logoSize] = n.logoSize; p[K.logoAlpha] = n.logoAlpha; p[K.logoLock] = n.logoLock
+            p[K.logoX] = n.logoX; p[K.logoY] = n.logoY; p[K.version] = n.version
+        }
+    }
+
+    /** Settings of 1.0 are kept; the look moves to the original's blue once. */
+    suspend fun migrate() {
+        update { p -> if (p.version >= 2) p else p.copy(version = 2, dynamic = false, fps = if (p.fps == 30) 60 else p.fps) }
+    }
+
+    companion object {
+        /** Quality profiles: what each one sets. Max fps is cut to what the encoder holds when recording starts. */
+        fun profile(p: Prefs, which: Int): Prefs = when (which) {
+            1 -> p.copy(profile = 1, resolution = 1080, fps = 60, bitrate = 0, hevc = false, engine = 0)
+            2 -> p.copy(profile = 2, resolution = 0, fps = 60, bitrate = 0, hevc = false, engine = 0)
+            3 -> p.copy(profile = 3, resolution = 0, fps = 120, bitrate = 60000, hevc = true, engine = 0)
+            else -> p.copy(profile = 0)
         }
     }
 }

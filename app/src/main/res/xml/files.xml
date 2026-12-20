@@ -4,4 +4,5 @@
     <external-files-path name="pictures" path="Pictures/Recora/"/>
     <external-path name="shared" path="Movies/Recora/"/>
     <external-path name="shared_pictures" path="Pictures/Recora/"/>
+    <cache-path name="share" path="share/"/>
 </paths>

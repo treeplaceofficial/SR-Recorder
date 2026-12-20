@@ -34,7 +34,10 @@ class Bubble private constructor(
     private val p: Prefs,
     private val buttons: () -> List<Btn>,
     private val label: (() -> String?)?,
+    /** The simple magic button: a dot that answers gestures instead of opening a row. */
+    private val gestures: Gestures? = null,
 ) {
+    class Gestures(val tap: () -> Unit, val double: () -> Unit, val long: () -> Unit)
     class Btn(val icon: Int, val desc: Int, val bg: Int, val action: () -> Unit)
 
     companion object {
@@ -44,6 +47,11 @@ class Bubble private constructor(
 
         fun recording(ctx: Context, p: Prefs, svc: Context): Bubble {
             fun send(a: String) = CaptureService.send(svc, a)
+            if (p.simpleBubble) return Bubble(ctx, p, buttons = { emptyList() }, label = null, gestures = Gestures(
+                tap = { send(if (Rec.state.value.phase == Phase.PAUSED) CaptureService.ACTION_RESUME else CaptureService.ACTION_PAUSE) },
+                double = { send(CaptureService.ACTION_STOP) },
+                long = { send(CaptureService.ACTION_SHOT) },
+            ))
             return Bubble(ctx, p, buttons = {
                 val s = Rec.state.value
                 listOf(
@@ -72,7 +80,8 @@ class Bubble private constructor(
 
     private val wm = Overlay.wm(ctx)
     private val main = Handler(Looper.getMainLooper())
-    private val d = { v: Float -> Overlay.dp(ctx, v) }
+    private val k = when (p.bubbleSize) { 0 -> 0.85f; 2 -> 1.2f; else -> 1f }
+    private val d = { v: Float -> Overlay.dp(ctx, v * k) }
     private val root = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val pill = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -84,7 +93,7 @@ class Bubble private constructor(
     private val dot = View(ctx).apply { background = Overlay.oval(RED) }
     private val text = TextView(ctx).apply {
         setTextColor(Color.WHITE)
-        textSize = 14f
+        textSize = 14f * k
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         fontFeatureSettings = "tnum"
         isSingleLine = true
@@ -111,12 +120,16 @@ class Bubble private constructor(
             pill.setPadding(d(14f), 0, d(16f), 0)
             pill.addView(dot, LinearLayout.LayoutParams(d(10f), d(10f)).apply { marginEnd = d(8f) })
             pill.addView(text)
+        } else if (gestures != null) {
+            pill.addView(dot, LinearLayout.LayoutParams(d(16f), d(16f)))
+            pill.minimumWidth = d(48f); pill.minimumHeight = d(48f)
         } else {
             val icon = android.widget.ImageView(ctx).apply { setImageResource(R.drawable.ic_rec); setColorFilter(RED) }
             pill.addView(icon, LinearLayout.LayoutParams(d(26f), d(26f)))
             pill.minimumWidth = d(48f); pill.minimumHeight = d(48f)
         }
         root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(if (label != null) 44f else 48f)))
+        if (gestures != null) dot.background = Overlay.oval(RED)
         root.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(6f) })
         touch()
     }
@@ -126,7 +139,7 @@ class Bubble private constructor(
             if (!shown) return
             val s = Rec.state.value
             label?.let { text.text = it() }
-            if (label != null) {
+            if (label != null || gestures != null) {
                 blink = !blink
                 dot.alpha = when (s.phase) {
                     Phase.RECORDING -> if (blink) 1f else 0.35f
@@ -134,7 +147,8 @@ class Bubble private constructor(
                 }
             }
             if (expanded && sign() != filled) fill()
-            if (!expanded && System.currentTimeMillis() - lastTouch > 3000 && root.alpha > 0.6f) root.animate().alpha(0.55f).setDuration(400).start()
+            val idle = p.bubbleAlpha.coerceIn(0.2f, 1f)
+            if (!expanded && System.currentTimeMillis() - lastTouch > 3000 && root.alpha > idle + 0.05f) root.animate().alpha(idle).setDuration(400).start()
             main.postDelayed(this, 500)
         }
     }
@@ -260,7 +274,15 @@ class Bubble private constructor(
         var sx = 0
         var sy = 0
         var drag = false
+        val g = gestures?.let { gs ->
+            android.view.GestureDetector(ctx, object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean { gs.tap(); return true }
+                override fun onDoubleTap(e: MotionEvent): Boolean { gs.double(); return true }
+                override fun onLongPress(e: MotionEvent) { if (!drag) gs.long() }
+            })
+        }
         pill.setOnTouchListener { _, e ->
+            g?.onTouchEvent(e)
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     dx = e.rawX; dy = e.rawY; sx = lp.x; sy = lp.y; drag = false; wake()
@@ -269,7 +291,7 @@ class Bubble private constructor(
                 MotionEvent.ACTION_MOVE -> {
                     val mx = e.rawX - dx
                     val my = e.rawY - dy
-                    if (!drag && hypot(mx, my) > slop) {
+                    if (!drag && !p.bubbleLock && hypot(mx, my) > slop) {
                         drag = true
                         if (expanded) { collapse(); sx = pillX }
                     }
@@ -281,7 +303,7 @@ class Bubble private constructor(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     pill.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-                    if (!drag && e.actionMasked == MotionEvent.ACTION_UP) { if (expanded) collapse() else expand() }
+                    if (!drag && e.actionMasked == MotionEvent.ACTION_UP) { if (g == null) { if (expanded) collapse() else expand() } }
                     else if (drag) snap()
                 }
             }

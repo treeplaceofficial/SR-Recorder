@@ -16,51 +16,51 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.recora.app.core.Prefs
 
-/** Graphite with a red record accent when the phone gives no colors of its own. */
-private val Light = lightColorScheme(
-    primary = Color(0xFFC81E3A), onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFDADC), onPrimaryContainer = Color(0xFF40000D),
-    secondary = Color(0xFF5B5E66), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE0E2EA), onSecondaryContainer = Color(0xFF181B22),
-    tertiary = Color(0xFF3A6A8C), onTertiary = Color.White,
-    background = Color(0xFFF6F6F8), onBackground = Color(0xFF1A1B1F),
-    surface = Color(0xFFF6F6F8), onSurface = Color(0xFF1A1B1F),
-    surfaceVariant = Color(0xFFE2E2E8), onSurfaceVariant = Color(0xFF45464E),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF0F0F3),
-    surfaceContainer = Color(0xFFEAEAEE), surfaceContainerHigh = Color(0xFFE4E4E9), surfaceContainerHighest = Color(0xFFDEDEE4),
-    outline = Color(0xFF767780), outlineVariant = Color(0xFFC6C6CE),
-    error = Color(0xFFBA1A1A),
-)
+/** The original's look: near-black surfaces and one clear blue; a light version with the same blue. */
+val Blue = Color(0xFF0A7CFF)
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFFF7A86), onPrimary = Color(0xFF66001B),
-    primaryContainer = Color(0xFF8F1430), onPrimaryContainer = Color(0xFFFFDADC),
-    secondary = Color(0xFFC3C6CF), onSecondary = Color(0xFF2D3038),
-    secondaryContainer = Color(0xFF3A3D45), onSecondaryContainer = Color(0xFFE0E2EA),
-    tertiary = Color(0xFF9CCBF0), onTertiary = Color(0xFF00344F),
-    background = Color(0xFF111215), onBackground = Color(0xFFE4E4E8),
-    surface = Color(0xFF111215), onSurface = Color(0xFFE4E4E8),
-    surfaceVariant = Color(0xFF45464E), onSurfaceVariant = Color(0xFFC6C6CE),
-    surfaceContainerLowest = Color(0xFF0C0D0F), surfaceContainerLow = Color(0xFF18191C),
-    surfaceContainer = Color(0xFF1D1E22), surfaceContainerHigh = Color(0xFF26272B), surfaceContainerHighest = Color(0xFF313236),
-    outline = Color(0xFF90909A), outlineVariant = Color(0xFF45464E),
-    error = Color(0xFFFFB4AB),
+    primary = Blue, onPrimary = Color.White,
+    primaryContainer = Color(0xFF0B3A73), onPrimaryContainer = Color(0xFFD6E6FF),
+    secondary = Color(0xFF8AB4F8), onSecondary = Color(0xFF00274F),
+    secondaryContainer = Color(0xFF273342), onSecondaryContainer = Color(0xFFD6E6FF),
+    tertiary = Color(0xFF8AB4F8),
+    background = Color(0xFF121212), onBackground = Color(0xFFEDEDED),
+    surface = Color(0xFF121212), onSurface = Color(0xFFEDEDED),
+    surfaceVariant = Color(0xFF2A2A2A), onSurfaceVariant = Color(0xFFA8A8A8),
+    surfaceContainerLowest = Color(0xFF0C0C0C), surfaceContainerLow = Color(0xFF1A1A1A),
+    surfaceContainer = Color(0xFF212121), surfaceContainerHigh = Color(0xFF262626), surfaceContainerHighest = Color(0xFF2E2E2E),
+    outline = Color(0xFF6B6B6B), outlineVariant = Color(0xFF333333),
+    error = Color(0xFFFF6B60),
+)
+
+private val Light = lightColorScheme(
+    primary = Color(0xFF0A6CF0), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD6E6FF), onPrimaryContainer = Color(0xFF001B3D),
+    secondary = Color(0xFF3A5F94), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE3ECFA), onSecondaryContainer = Color(0xFF0B2545),
+    background = Color(0xFFF6F7F9), onBackground = Color(0xFF1A1B1E),
+    surface = Color(0xFFF6F7F9), onSurface = Color(0xFF1A1B1E),
+    surfaceVariant = Color(0xFFE4E6EB), onSurfaceVariant = Color(0xFF5E6168),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF0F1F4), surfaceContainerHighest = Color(0xFFE8E9ED),
+    outline = Color(0xFF8C8F96), outlineVariant = Color(0xFFE1E3E8),
+    error = Color(0xFFD93025),
 )
 
 private fun ColorScheme.black() = copy(
     background = Color.Black, surface = Color.Black,
-    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0B0B0C),
-    surfaceContainer = Color(0xFF121214), surfaceContainerHigh = Color(0xFF1A1A1D), surfaceContainerHighest = Color(0xFF232326),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF111111), surfaceContainerHigh = Color(0xFF181818), surfaceContainerHighest = Color(0xFF202020),
+    outlineVariant = Color(0xFF242424),
 )
 
 private val Type = Typography().let { t ->
     t.copy(
-        displaySmall = t.displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Medium),
+        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Medium, fontSize = 22.sp),
+        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.Medium),
+        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.Medium),
     )
 }
 
@@ -80,5 +80,5 @@ fun RecoraTheme(p: Prefs, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, typography = Type, content = content)
 }
 
-/** The red of the record button, the same in every palette so it always reads as "recording". */
+/** The red of recording, the same in every palette. */
 val RecRed = Color(0xFFFF3B30)

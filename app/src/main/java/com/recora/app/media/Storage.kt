@@ -103,7 +103,8 @@ object Storage {
         val stamp = runCatching { SimpleDateFormat(p.namePattern.ifBlank { "yyyyMMdd_HHmmss" }, Locale.US).format(Date()) }
             .getOrElse { SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) }
         val safe = stamp.replace(Regex("[\\\\/:*?\"<>|]"), "-")
-        return "Recora_$safe$ext"
+        val pre = p.prefix.trim().replace(Regex("[\\\\/:*?\"<>|]"), "-")
+        return (if (pre.isEmpty()) "" else pre + "_") + "$safe$ext"
     }
 
     fun treeUsable(ctx: Context, tree: String): Boolean {
@@ -127,10 +128,18 @@ object Storage {
     }
 
     /** A copy next to the original recording (trimming). */
-    fun newCopy(ctx: Context, p: Prefs, base: String): Out {
+    fun newCopy(ctx: Context, p: Prefs, base: String, tag: String = "cut"): Out {
         val stem = base.substringBeforeLast('.').take(80)
         val stamp = SimpleDateFormat("HHmmss", Locale.US).format(Date())
-        return newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES, "${stem}_cut_$stamp.mp4")
+        return newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES, "${stem}_${tag}_$stamp.mp4")
+    }
+
+    /** Free bytes where recordings go, for the estimate of how long one can record. */
+    fun free(): Long {
+        val shared = runCatching { android.os.StatFs(Environment.getExternalStorageDirectory().path).availableBytes }.getOrDefault(0L)
+        if (shared > 0) return shared
+        // Shared storage lives on the data partition on every phone with Android 10+.
+        return runCatching { android.os.StatFs(Environment.getDataDirectory().path).availableBytes }.getOrDefault(0L)
     }
 
     private fun newOut(ctx: Context, p: Prefs, mime: String, ext: String, dir: String, fixed: String? = null): Out {
@@ -231,9 +240,10 @@ object Storage {
 
     // ---------- library ----------
 
+    /** Throws when the media store cannot answer (for example while the phone is still starting). */
     fun list(ctx: Context, p: Prefs, video: Boolean): List<Item> {
         val out = ArrayList<Item>()
-        runCatching { out += listStore(ctx, video) }
+        out += listStore(ctx, video)
         if (treeUsable(ctx, p.folder)) runCatching { out += listTree(ctx, p.folder, video) }
         if (Build.VERSION.SDK_INT < 29) runCatching { out += listPrivate(ctx, video) }
         return out.distinctBy { it.uri }.sortedByDescending { it.date }
@@ -253,7 +263,9 @@ object Storage {
             "${MediaStore.MediaColumns.DATA} LIKE ?" to arrayOf("%/$FOLDER/%")
         }
         val list = ArrayList<Item>()
-        ctx.contentResolver.query(coll, proj.toTypedArray(), sel, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
+        val cursor = ctx.contentResolver.query(coll, proj.toTypedArray(), sel, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")
+            ?: throw IllegalStateException("media store did not answer")
+        cursor.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 list += Item(
