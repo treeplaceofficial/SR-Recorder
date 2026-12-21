@@ -32,10 +32,13 @@ object Quality {
         val crop: Boolean,
         /** The screen picture is drawn again (other shape or a watermark), not passed straight on. */
         val compose: Boolean,
-        val hevc: Boolean,
+        /** The video type: H.264, H.265 or AV1. */
+        val mime: String,
         val screenHz: Int,
     ) {
         val upscaled get() = min(outW, outH) > min(srcW, srcH) + 2
+        /** A more efficient type than H.264 (H.265 or AV1): less bitrate for the same picture. */
+        val hevc get() = mime != android.media.MediaFormat.MIMETYPE_VIDEO_AVC
     }
 
     fun displayHz(ctx: Context): Int = runCatching {
@@ -65,8 +68,14 @@ object Quality {
             val kk = min(k, 1.0)
             even(sw * kk) to even(sh * kk)
         }
-        val hevc = if (p.codecAuto) Encoders.bestHevc(ow, oh) else p.hevc
-        return Plan(ow, oh, srcW, srcH, crop, compose, hevc, hz)
+        val mime = when {
+            // Auto keeps to H.265 or H.264: every app opens those.
+            p.codecAuto -> if (Encoders.bestHevc(ow, oh)) android.media.MediaFormat.MIMETYPE_VIDEO_HEVC else android.media.MediaFormat.MIMETYPE_VIDEO_AVC
+            p.av1 && Encoders.av1() -> Encoders.AV1
+            p.hevc -> android.media.MediaFormat.MIMETYPE_VIDEO_HEVC
+            else -> android.media.MediaFormat.MIMETYPE_VIDEO_AVC
+        }
+        return Plan(ow, oh, srcW, srcH, crop, compose, mime, hz)
     }
 
     /** The video's width and height for these settings on a [sw]×[sh] screen. */

@@ -178,8 +178,14 @@ class AudioCapture(
                 val nowUs = System.nanoTime() / 1000
                 // The system says when a frame was heard; that time is on the same clock as the picture.
                 val src = m ?: i
-                var pts = if (src != null && src.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS && stamp.nanoTime > 0) {
+                val heard = if (src != null && src.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS && stamp.nanoTime > 0) {
                     (stamp.nanoTime + (first - stamp.framePosition) * 1_000_000_000L / rate) / 1000
+                } else -1L
+                // A sound read now was heard a moment ago, never in the future and never seconds back:
+                // a time outside that comes from a broken driver, so count from the clock instead.
+                var pts = if (heard > 0 && heard <= nowUs + 200_000 && heard >= nowUs - 3_000_000) {
+                    anchor = -1
+                    heard
                 } else {
                     if (anchor < 0) { anchor = nowUs - count * 1_000_000L / rate; since = 0 }
                     anchor + since * 1_000_000L / rate

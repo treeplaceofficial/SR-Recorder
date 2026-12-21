@@ -219,10 +219,10 @@ class CaptureService : LifecycleService() {
         val (sw, sh, dpi) = screen()
         val wm = Watermark.wanted(this, p)
         val plan = withContext(Dispatchers.IO) { Quality.plan(this@CaptureService, p, sw, sh, wm) }
-        val encName = withContext(Dispatchers.IO) { runCatching { Encoders.caps(plan.hevc, plan.outW, plan.outH)?.name }.getOrNull() }
+        val encName = withContext(Dispatchers.IO) { runCatching { Encoders.caps(plan.mime, plan.outW, plan.outH)?.name }.getOrNull() }
         val wantFps = Quality.fps(p, plan.screenHz, plan, encName)
         val bitrate = if (p.bitrate > 0) p.bitrate * 1000 else p.bitrate
-        val pick = withContext(Dispatchers.IO) { Encoders.pick(plan.hevc, plan.outW, plan.outH, wantFps, bitrate, p.bitrateMode, p.keySec, plan.screenHz) }
+        val pick = withContext(Dispatchers.IO) { Encoders.pick(plan.mime, plan.outW, plan.outH, wantFps, bitrate, p.bitrateMode, p.keySec, plan.screenHz) }
             ?: throw IllegalStateException(getString(R.string.err_codec))
         // The encoder may have made the video a little smaller: the screen picture follows it.
         val k = minOf(1.0, pick.w.toDouble() / plan.outW)
@@ -264,7 +264,7 @@ class CaptureService : LifecycleService() {
         val sound = if (e.hasAudio) p.audio else 0
         Rec.set(this) {
             it.copy(phase = Phase.RECORDING, startedAt = SystemClock.elapsedRealtime(), pausedAt = 0, pausedTotal = 0, countdown = 0, audioNote = note,
-                w = pick.w, h = pick.h, fpsChosen = pick.fps, fps = -1, codec = if (pick.mime == android.media.MediaFormat.MIMETYPE_VIDEO_HEVC) "H.265" else "H.264",
+                w = pick.w, h = pick.h, fpsChosen = pick.fps, fps = -1, codec = com.srrecorder.app.ui.codecName(pick.mime),
                 sound = sound, engineName = if (e is CodecEngine) 0 else 1, micBusy = false, hot = false, parts = 0, bytes = 0)
         }
         if (p.fps > 0 && pick.fps < p.fps) toast(getString(R.string.fps_cut, p.fps, pick.fps))
@@ -507,7 +507,12 @@ class CaptureService : LifecycleService() {
                     if (ok && !good) Log.w(TAG, "the file does not open as a video: dropped")
                     if (good) {
                         // The crash-safe journal becomes an ordinary MP4 that every app opens and seeks in.
-                        val f = Storage.classic(this@CaptureService, p, o) { part -> notify(savingNotification(part)) }
+                        val shown = java.util.concurrent.atomic.AtomicInteger(-1)
+                        // The copy never waits for the notification: it only posts a new percent.
+                        val f = Storage.classic(this@CaptureService, p, o) { part ->
+                            val pct = (part * 100).toInt()
+                            if (shown.getAndSet(pct) != pct) main.post { notify(savingNotification(part)) }
+                        }
                         saved = runCatching { f.commit() }.getOrNull()
                     } else o.discard()
                 }
@@ -679,7 +684,7 @@ class CaptureService : LifecycleService() {
         return NotificationCompat.Builder(this, App.CH_REC)
             .setSmallIcon(R.drawable.ic_stat_rec)
             .setContentTitle(getString(R.string.saving_title))
-            .setContentText(getString(R.string.saving_text, pct))
+            .setContentText(getString(R.string.saving_pct, pct))
             .setProgress(100, pct, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

@@ -56,19 +56,26 @@ object Encoders {
      * The encoder to record with. [fps] 0 means [maxFps]; [bitrate] 0 is the optimal amount for the size,
      * -1 the most worth having. [mode] 0 VBR, 1 CBR, 2 CQ (each falls back to VBR when the encoder lacks it).
      */
-    fun pick(hevc: Boolean, w: Int, h: Int, fps: Int, bitrate: Int, mode: Int = 0, keySec: Int = 1, maxFps: Int = 60): Pick? {
+    fun pick(mime0: String, w: Int, h: Int, fps: Int, bitrate: Int, mode: Int = 0, keySec: Int = 1, maxFps: Int = 60): Pick? {
         val want = if (fps <= 0) maxFps else fps
-        val mimes = if (hevc) listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC) else listOf(MediaFormat.MIMETYPE_VIDEO_AVC)
+        // The chosen type first, then the ones every phone has.
+        val mimes = when (mime0) {
+            AV1 -> listOf(AV1, MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)
+            MediaFormat.MIMETYPE_VIDEO_HEVC -> listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)
+            else -> listOf(MediaFormat.MIMETYPE_VIDEO_AVC)
+        }
         val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
         for (mime in mimes) {
             val infos = all.filter { i -> i.isEncoder && i.supportedTypes.any { it.equals(mime, true) } }
                 .sortedByDescending { hardware(it) }
             for (info in infos) {
+                // AV1 only from a hardware encoder: a software one cannot keep up with a screen.
+                if (mime == AV1 && !hardware(info)) continue
                 val caps = runCatching { info.getCapabilitiesForType(mime) }.getOrNull() ?: continue
                 if (caps.colorFormats.none { it == MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface }) continue
                 val vc = caps.videoCapabilities ?: continue
                 val fit = fit(vc, w, h, want) ?: continue
-                val isHevc = mime == MediaFormat.MIMETYPE_VIDEO_HEVC
+                val isHevc = mime != MediaFormat.MIMETYPE_VIDEO_AVC
                 val br = (when {
                     bitrate > 0 -> bitrate
                     // "Maximum": everything the encoder takes (Xiaomi 15: H.265 160, H.264 220 Mbit/s).
@@ -81,7 +88,11 @@ object Encoders {
                     2 -> MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ
                     else -> MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
                 }.let { if (runCatching { ec?.isBitrateModeSupported(it) == true }.getOrDefault(false)) it else MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR }
-                val want = if (isHevc) MediaCodecInfo.CodecProfileLevel.HEVCProfileMain else MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
+                val want = when (mime) {
+                    MediaFormat.MIMETYPE_VIDEO_HEVC -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain
+                    AV1 -> if (Build.VERSION.SDK_INT >= 29) MediaCodecInfo.CodecProfileLevel.AV1ProfileMain8 else 0
+                    else -> MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
+                }
                 val prof = if (caps.profileLevels.any { it.profile == want }) want else 0
                 return Pick(info.name, mime, fit.first, fit.second, fit.third, br, m, prof, keySec.coerceIn(1, 10))
             }
@@ -109,10 +120,11 @@ object Encoders {
     }
 
     /** The best encoder of a type (hardware first) and what it can do at this size. */
-    fun caps(hevc: Boolean, w: Int, h: Int): Caps? {
-        val mime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+    fun caps(hevc: Boolean, w: Int, h: Int): Caps? = caps(if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC, w, h)
+
+    fun caps(mime: String, w: Int, h: Int): Caps? {
         val info = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-            .filter { i -> i.isEncoder && i.supportedTypes.any { it.equals(mime, true) } }
+            .filter { i -> i.isEncoder && i.supportedTypes.any { it.equals(mime, true) } && (mime != AV1 || hardware(i)) }
             .sortedByDescending { hardware(it) }.firstOrNull() ?: return null
         val c = runCatching { info.getCapabilitiesForType(mime) }.getOrNull() ?: return null
         val vc = c.videoCapabilities ?: return null
@@ -128,7 +140,15 @@ object Encoders {
 
     /** Some phones offer CQ only for tiny pictures (a separate encoder); it must take the whole size. */
     private fun cqFits(c: MediaCodecInfo.CodecCapabilities, w: Int, h: Int): Boolean =
-        runCatching { (c.encoderCapabilities?.qualityRange?.upper ?: 0) > 0 && c.videoCapabilities?.isSizeSupported(w, h) == true }.getOrDefault(false)
+        Build.VERSION.SDK_INT >= 28 && runCatching { (c.encoderCapabilities?.qualityRange?.upper ?: 0) > 0 && c.videoCapabilities?.isSizeSupported(w, h) == true }.getOrDefault(false)
+
+    const val AV1 = "video/av01"
+
+    /**
+     * AV1 can be chosen when the phone has a hardware AV1 encoder and Android writes AV1 into MP4 (12 and later).
+     * A software one would drop frames.
+     */
+    fun av1(): Boolean = Build.VERSION.SDK_INT >= 31 && hardware(AV1)
 
     /** H.265 when the phone encodes it in hardware at this size, otherwise H.264. */
     fun bestHevc(w: Int, h: Int): Boolean = caps(true, w, h)?.let { it.hardware } ?: false
@@ -213,7 +233,8 @@ private class ClassicSink(fd: FileDescriptor) : Sink {
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private class FragmentedSink(private val fd: FileDescriptor) : Sink {
     private val file = java.io.FileOutputStream(fd)
-    private val out = TfdtStream(java.io.BufferedOutputStream(file, 1 shl 20))
+    // The true length of each piece's last frame is written back once the next piece shows when it ended.
+    private val out = TfdtStream(java.io.BufferedOutputStream(file, 1 shl 20)) { pos, b -> android.system.Os.pwrite(fd, b, 0, b.size, pos) }
     @Suppress("DEPRECATION")
     private val m = androidx.media3.muxer.FragmentedMp4Muxer.Builder(out).setFragmentDurationMs(2000).setSampleCopyingEnabled(true).build()
     private var tracks = 0

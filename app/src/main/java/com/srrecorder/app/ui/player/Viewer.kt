@@ -167,7 +167,8 @@ private fun ImagePart(item: Item) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.media3.common.util.UnstableApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current

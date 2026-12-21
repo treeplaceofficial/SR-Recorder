@@ -64,7 +64,7 @@ class CodecEngine(
             if (a.prepare()) { audio = a; audioTracks = a.tracks }
             audioNote = a.note
         }
-        mux.m = Mux(out.pfd.fileDescriptor, 1 + audioTracks, prefs.safeFile)
+        mux.m = Mux(out.pfd.fileDescriptor, 1 + audioTracks, prefs.safeFile && pick.mime != Encoders.AV1)
         codec = MediaCodec.createByCodecName(pick.codec)
         val cb = object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(c: MediaCodec, index: Int) {}

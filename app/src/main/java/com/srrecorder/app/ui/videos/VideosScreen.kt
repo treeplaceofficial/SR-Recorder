@@ -236,7 +236,7 @@ private fun Strip(p: Prefs, resumed: Int, onSettings: () -> Unit) {
             Icon(Icons.Outlined.HighQuality, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("${plan.w}×${plan.h} · ${plan.fps} FPS · ${if (plan.hevc) "H.265" else "H.264"} · ${stringResource(R.string.mbps_s, mb)}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${plan.w}×${plan.h} · ${plan.fps} FPS · ${com.srrecorder.app.ui.codecName(plan.q.mime)} · ${stringResource(R.string.mbps_s, mb)}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val left = if (plan.bytesPerSecond > 0) free / plan.bytesPerSecond else 0
                 Text("$sound · " + stringResource(R.string.free_for, fmtSize(ctx, free), fmtHours(ctx, left)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

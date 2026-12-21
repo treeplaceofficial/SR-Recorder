@@ -38,7 +38,8 @@ class RecorderEngine(
         r.setVideoSource(MediaRecorder.VideoSource.SURFACE)
         r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         r.setOutputFile(out.pfd.fileDescriptor)
-        r.setVideoEncoder(if (pick.mime == MediaFormat.MIMETYPE_VIDEO_HEVC) MediaRecorder.VideoEncoder.HEVC else MediaRecorder.VideoEncoder.H264)
+        // This engine is the fallback: H.265 or H.264, which every MediaRecorder takes.
+        r.setVideoEncoder(if (pick.mime != MediaFormat.MIMETYPE_VIDEO_AVC && Encoders.hardware(MediaFormat.MIMETYPE_VIDEO_HEVC)) MediaRecorder.VideoEncoder.HEVC else MediaRecorder.VideoEncoder.H264)
         r.setVideoSize(pick.w, pick.h)
         r.setVideoFrameRate(pick.fps)
         r.setVideoEncodingBitRate(pick.bitrate)

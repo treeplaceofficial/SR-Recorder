@@ -343,7 +343,7 @@ data class Plan(
 fun plan(ctx: Context, p: Prefs): Plan {
     val s = screenSize(ctx)
     val q = com.srrecorder.app.rec.engine.Quality.plan(ctx, p, s.w, s.h, com.srrecorder.app.rec.Watermark.wanted(ctx, p))
-    val caps = runCatching { com.srrecorder.app.rec.engine.Encoders.caps(q.hevc, q.outW, q.outH) }.getOrNull()
+    val caps = runCatching { com.srrecorder.app.rec.engine.Encoders.caps(q.mime, q.outW, q.outH) }.getOrNull()
     val want = com.srrecorder.app.rec.engine.Quality.fps(p, q.screenHz, q, caps?.name)
     val fps = minOf(want, caps?.maxFps?.takeIf { it > 0 } ?: want)
     var v = when {
@@ -355,6 +355,13 @@ fun plan(ctx: Context, p: Prefs): Plan {
     val tracks = if (!p.hasAudio) 0 else if (p.split && p.audio == Prefs.AUDIO_BOTH) 2 else 1
     val abr = if (p.audioCodec == 1) p.audioBitrate.coerceIn(32, 128) else p.audioBitrate.coerceIn(64, 320)
     return Plan(q.outW, q.outH, v, abr * 1000L * tracks, fps, q.hevc, q.screenHz, q, caps)
+}
+
+/** "H.264", "H.265" or "AV1" for a video type. */
+fun codecName(mime: String): String = when (mime) {
+    android.media.MediaFormat.MIMETYPE_VIDEO_HEVC -> "H.265"
+    com.srrecorder.app.rec.engine.Encoders.AV1 -> "AV1"
+    else -> "H.264"
 }
 
 fun fmtHours(ctx: Context, seconds: Long): String {

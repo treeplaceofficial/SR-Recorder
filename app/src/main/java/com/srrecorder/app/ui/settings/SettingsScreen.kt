@@ -282,50 +282,94 @@ private fun Main(go: (Int) -> Unit) {
     if (p.aspect == 0) ChoiceRow(Icons.Outlined.ScreenRotation, stringResource(R.string.orientation), listOf(ctx.getString(R.string.or_auto), ctx.getString(R.string.or_portrait), ctx.getString(R.string.or_landscape)), p.orientation) { i ->
         save { it.copy(orientation = i) }
     }
+    // Every menu reads the same way: what this phone does, best first; what goes beyond it, below under a caption.
     val hz = plan.hz
-    val fpsNames = FPS.map { f ->
-        if (f == 0) ctx.getString(R.string.fps_max, minOf(hz, plan.caps?.maxFps ?: hz))
-        else when {
-            f > hz + 1 -> ctx.getString(R.string.fps_screen, f, hz)
-            (plan.caps?.maxFps ?: 9999) < f -> ctx.getString(R.string.fps_no, f)
-            else -> "$f FPS"
-        }
+    val fpsTop = minOf(hz, plan.caps?.maxFps ?: hz)
+    val fpsMenu = remember(fpsTop, hz, plan.caps?.maxFps) {
+        val inside = (FPS.filter { it in 1 until fpsTop } + fpsTop).distinct().sortedDescending()
+        val above = FPS.filter { it > fpsTop }
+        val names = inside.map { f -> if (f == fpsTop) ctx.getString(R.string.fps_top, f) else "$f FPS" } +
+            above.map { f -> if (f > hz + 1) ctx.getString(R.string.fps_screen, f, hz) else ctx.getString(R.string.fps_no, f) }
+        // The top one is "the phone's maximum": stored as 0, so another phone gets its own.
+        Triple(inside.map { if (it == fpsTop) 0 else it } + above, names, if (above.isEmpty()) emptyMap() else mapOf(inside.size to ctx.getString(R.string.fps_up_header)))
     }
+    val (fpsVals, fpsNames, fpsHeads) = fpsMenu
+    val fpsNow = fpsVals.indexOf(if (p.fps == fpsTop) 0 else p.fps).let { if (it < 0) 0 else it }
     val fpsSub = when {
-        p.fps == 0 -> ctx.getString(R.string.fps_sub_max)
+        p.fps == 0 || p.fps == fpsTop -> ctx.getString(R.string.fps_sub_max)
         p.fps > hz + 1 -> ctx.getString(R.string.fps_sub_screen, hz)
         (plan.caps?.maxFps ?: 9999) < p.fps -> ctx.getString(R.string.fps_sub_no)
         else -> ctx.getString(R.string.fps_sub_ok)
     }
-    ChoiceRow(Icons.Outlined.Speed, stringResource(R.string.fps_t2, if (p.fps == 0) plan.fps else p.fps), fpsNames, FPS.indexOf(p.fps).coerceAtLeast(0), sub = fpsSub) { i -> own { it.copy(fps = FPS[i]) } }
+    ChoiceRow(Icons.Outlined.Speed, stringResource(R.string.fps_t2, if (p.fps == 0) plan.fps else p.fps), fpsNames, fpsNow, headers = fpsHeads, sub = fpsSub) { i -> own { it.copy(fps = fpsVals[i]) } }
     SwitchRow(Icons.Outlined.Timer, stringResource(R.string.cfr), stringResource(R.string.cfr_sub), p.cfr) { v -> save { it.copy(cfr = v) } }
+
     val maxBr = plan.caps?.maxBitrate ?: Int.MAX_VALUE
     val mb = { bps: Long -> String.format(Locale.US, if (bps < 10_000_000) "%.1f" else "%.0f", bps / 1e6) }
-    val brNames = BITRATE.map { k ->
-        when (k) {
-            -1 -> if (maxBr < Int.MAX_VALUE) ctx.getString(R.string.br_max, mb(maxBr.toLong())) else ctx.getString(R.string.br_max_unknown)
-            0 -> ctx.getString(R.string.br_auto, mb(com.srrecorder.app.rec.engine.Geometry.autoBitrate(plan.w, plan.h, plan.fps, plan.hevc).toLong().coerceAtMost(maxBr.toLong())))
-            CUSTOM_BR -> ctx.getString(R.string.br_custom)
-            else -> ctx.getString(R.string.mbps, k / 1000) + if (k * 1000L > maxBr) " — " + ctx.getString(R.string.br_over) else ""
-        }
+    val autoBr = com.srrecorder.app.rec.engine.Geometry.autoBitrate(plan.w, plan.h, plan.fps, plan.hevc).toLong().coerceAtMost(maxBr.toLong())
+    val brMenu = run {
+        val known = maxBr < Int.MAX_VALUE
+        // A fixed amount equal to the maximum would only repeat the first line.
+        val presets = BITRATE.filter { it > 0 && it * 1000L != maxBr.toLong() }
+        val inside = presets.filter { !known || it * 1000L < maxBr }.sortedDescending()
+        val above = presets.filter { known && it * 1000L > maxBr }
+        val vals = listOf(-1, 0) + inside + CUSTOM_BR + above
+        val names = listOf(
+            if (known) ctx.getString(R.string.br_max, mb(maxBr.toLong())) else ctx.getString(R.string.br_max_unknown),
+            ctx.getString(R.string.br_auto, mb(autoBr)),
+        ) + inside.map { ctx.getString(R.string.mbps, it / 1000) } + ctx.getString(R.string.br_custom) +
+            above.map { ctx.getString(R.string.mbps, it / 1000) }
+        val heads = if (above.isEmpty()) emptyMap() else mapOf(vals.indexOf(above.first()) to ctx.getString(R.string.br_up_header, mb(maxBr.toLong())))
+        val off = above.map { vals.indexOf(it) }.toSet()
+        listOf(vals, names, heads, off)
     }
-    val brIndex = BITRATE.indexOf(p.bitrate).let { if (it < 0) BITRATE.indexOf(CUSTOM_BR) else it }
+    @Suppress("UNCHECKED_CAST") val brVals = brMenu[0] as List<Int>
+    @Suppress("UNCHECKED_CAST") val brNames = brMenu[1] as List<String>
+    @Suppress("UNCHECKED_CAST") val brHeads = brMenu[2] as Map<Int, String>
+    @Suppress("UNCHECKED_CAST") val brOff = brMenu[3] as Set<Int>
+    val brIndex = when {
+        p.bitrate > 0 && p.bitrate * 1000L == maxBr.toLong() -> 0
+        else -> brVals.indexOf(p.bitrate).let { if (it < 0) brVals.indexOf(CUSTOM_BR) else it }
+    }
     ChoiceRow(Icons.Outlined.Tune, stringResource(R.string.bitrate_t, ctx.getString(R.string.mbps_s, mb(plan.videoBps))), brNames, brIndex,
-        disabled = BITRATE.indices.filter { BITRATE[it] > 0 && BITRATE[it] * 1000L > maxBr }.toSet(),
+        disabled = brOff, headers = brHeads,
         sub = ctx.getString(R.string.bitrate_sub) + (if (maxBr < Int.MAX_VALUE) "\n" + ctx.getString(R.string.br_limit, mb(maxBr.toLong())) else "")) { i ->
-        if (BITRATE[i] == CUSTOM_BR) brEdit = true else own { it.copy(bitrate = BITRATE[i]) }
+        if (brVals[i] == CUSTOM_BR) brEdit = true else own { it.copy(bitrate = brVals[i]) }
     }
+
+    // Video types: the ones this phone encodes, then the ones it lacks, greyed.
     val hevcOk = remember { Encoders.has(MediaFormat.MIMETYPE_VIDEO_HEVC) }
-    val codecNames = listOf(ctx.getString(R.string.codec_auto, if (plan.hevc) "H.265" else "H.264"), ctx.getString(R.string.codec_avc), ctx.getString(if (hevcOk) R.string.codec_hevc else R.string.codec_hevc_no))
-    val codecIndex = if (p.codecAuto) 0 else if (p.hevc && hevcOk) 2 else 1
-    ChoiceRow(Icons.Outlined.VideoSettings, stringResource(R.string.codec), codecNames, codecIndex, disabled = if (hevcOk) emptySet() else setOf(2),
-        sub = codecNames[codecIndex] + (plan.caps?.let { "\n" + ctx.getString(if (it.hardware) R.string.enc_hw else R.string.enc_sw, it.name) } ?: "")) { i ->
-        own { it.copy(codecAuto = i == 0, hevc = i == 2 && hevcOk) }
+    val av1Ok = remember { Encoders.av1() }
+    val autoHevc = remember(plan.q.outW, plan.q.outH) { Encoders.bestHevc(plan.q.outW, plan.q.outH) }
+    val codecMenu = run {
+        data class C(val key: Int, val name: String, val ok: Boolean)
+        val all = listOf(
+            C(0, ctx.getString(R.string.codec_auto, if (autoHevc) "H.265" else "H.264"), true),
+            C(2, ctx.getString(if (hevcOk) R.string.codec_hevc else R.string.codec_hevc_no), hevcOk),
+            C(1, ctx.getString(R.string.codec_avc), true),
+            C(3, ctx.getString(if (av1Ok) R.string.codec_av1 else R.string.codec_av1_no), av1Ok),
+        )
+        val inside = all.filter { it.ok }
+        val outside = all.filter { !it.ok }
+        val list = inside + outside
+        Triple(list, if (outside.isEmpty()) emptyMap() else mapOf(inside.size to ctx.getString(R.string.codec_no_header)), outside.map { list.indexOf(it) }.toSet())
     }
-    val modeNames = listOf(ctx.getString(R.string.mode_vbr), ctx.getString(R.string.mode_cbr), ctx.getString(R.string.mode_cq))
-    val modeOff = buildSet { if (plan.caps?.cbr == false) add(1); if (plan.caps?.cq != true) add(2) }
-    ChoiceRow(Icons.Outlined.Equalizer, stringResource(R.string.bitrate_mode), modeNames, p.bitrateMode.coerceIn(0, 2), disabled = modeOff,
-        sub = modeNames[p.bitrateMode.coerceIn(0, 2)] + if (p.bitrateMode in modeOff) "\n" + ctx.getString(R.string.mode_fallback) else "") { i -> own { it.copy(bitrateMode = i) } }
+    val (codecList, codecHeads, codecOff) = codecMenu
+    val codecKey = when { p.codecAuto -> 0; p.av1 && av1Ok -> 3; p.hevc && hevcOk -> 2; else -> 1 }
+    val codecIndex = codecList.indexOfFirst { it.key == codecKey }.coerceAtLeast(0)
+    ChoiceRow(Icons.Outlined.VideoSettings, stringResource(R.string.codec), codecList.map { it.name }, codecIndex, disabled = codecOff, headers = codecHeads,
+        sub = codecList[codecIndex].name + (plan.caps?.let { "\n" + ctx.getString(if (it.hardware) R.string.enc_hw else R.string.enc_sw, it.name) } ?: "")) { i ->
+        val k = codecList[i].key
+        own { it.copy(codecAuto = k == 0, hevc = k == 2, av1 = k == 3) }
+    }
+    val modeAll = listOf(0 to ctx.getString(R.string.mode_vbr), 1 to ctx.getString(R.string.mode_cbr), 2 to ctx.getString(R.string.mode_cq))
+    val modeNo = buildSet { if (plan.caps?.cbr == false) add(1); if (plan.caps?.cq != true) add(2) }
+    val modeList = modeAll.filter { it.first !in modeNo } + modeAll.filter { it.first in modeNo }
+    val modeHeads = if (modeNo.isEmpty()) emptyMap() else mapOf(modeAll.size - modeNo.size to ctx.getString(R.string.mode_no_header))
+    val modeIndex = modeList.indexOfFirst { it.first == p.bitrateMode.coerceIn(0, 2) }.coerceAtLeast(0)
+    ChoiceRow(Icons.Outlined.Equalizer, stringResource(R.string.bitrate_mode), modeList.map { it.second }, modeIndex,
+        disabled = modeList.indices.filter { modeList[it].first in modeNo }.toSet(), headers = modeHeads,
+        sub = modeList[modeIndex].second + if (p.bitrateMode in modeNo) "\n" + ctx.getString(R.string.mode_fallback) else "") { i -> own { it.copy(bitrateMode = modeList[i].first) } }
     ChoiceRow(Icons.Outlined.Key, stringResource(R.string.key_interval), KEYS.map { ctx.getString(R.string.key_every, it) }, KEYS.indexOf(p.keySec).coerceAtLeast(0),
         sub = ctx.getString(R.string.key_every, p.keySec) + "\n" + ctx.getString(R.string.key_sub)) { i -> save { it.copy(keySec = KEYS[i]) } }
     if (Build.VERSION.SDK_INT >= 34) SwitchRow(Icons.Outlined.Fullscreen, stringResource(R.string.whole_screen), stringResource(R.string.whole_screen_hint), p.wholeScreen) { v -> save { it.copy(wholeScreen = v) } }
@@ -363,9 +407,16 @@ private fun Main(go: (Int) -> Unit) {
     val acNames = listOf(ctx.getString(R.string.ac_lc), ctx.getString(R.string.ac_he))
     ChoiceRow(Icons.Outlined.AudioFile, stringResource(R.string.audio_codec), acNames, p.audioCodec.coerceIn(0, 1), enabled = p.hasAudio) { i -> save { it.copy(audioCodec = i) } }
     val abrNow = if (p.audioCodec == 1) p.audioBitrate.coerceIn(32, 128) else p.audioBitrate
-    ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.audio_bitrate_t, abrNow), ABR.map { "$it Kbps" + if (p.audioCodec == 1 && it > 128) " — " + ctx.getString(R.string.ac_he_cap) else "" },
-        ABR.indexOf(p.audioBitrate).coerceAtLeast(0), enabled = p.hasAudio, sub = stringResource(R.string.audio_bitrate_sub)) { i -> save { it.copy(audioBitrate = ABR[i]) } }
-    ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.sample_rate), RATES.map { "$it Hz" + if (it == 48000) " — " + ctx.getString(R.string.rate_best) else "" }, RATES.indexOf(p.sampleRate).coerceAtLeast(0), enabled = p.hasAudio) { i -> save { it.copy(sampleRate = RATES[i]) } }
+    val he = p.audioCodec == 1
+    val abrIn = ABR.filter { !he || it <= 128 }.sortedDescending()
+    val abrOut = ABR.filter { he && it > 128 }
+    val abrList = abrIn + abrOut
+    val abrNames = abrList.map { k -> ctx.getString(R.string.kbps, k) + if (k == abrIn.first()) " — " + ctx.getString(R.string.rate_best) else "" }
+    ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.audio_bitrate_t, abrNow), abrNames, abrList.indexOf(abrNow).coerceAtLeast(0), enabled = p.hasAudio,
+        disabled = abrOut.map { abrList.indexOf(it) }.toSet(), headers = if (abrOut.isEmpty()) emptyMap() else mapOf(abrIn.size to ctx.getString(R.string.ac_he_header)),
+        sub = stringResource(R.string.audio_bitrate_sub)) { i -> save { it.copy(audioBitrate = abrList[i]) } }
+    val rates = RATES.sortedDescending()
+    ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.sample_rate), rates.map { ctx.getString(R.string.hz_f, it) + if (it == 48000) " — " + ctx.getString(R.string.rate_best) else "" }, rates.indexOf(p.sampleRate).coerceAtLeast(0), enabled = p.hasAudio) { i -> save { it.copy(sampleRate = rates[i]) } }
     ChoiceRow(Icons.Outlined.SpeakerGroup, stringResource(R.string.channel), listOf(ctx.getString(R.string.mono), ctx.getString(R.string.stereo)), if (p.stereo) 1 else 0, enabled = p.hasAudio) { i -> save { it.copy(stereo = i == 1) } }
 
     Gap()
@@ -399,7 +450,7 @@ private fun Main(go: (Int) -> Unit) {
     Header(stringResource(R.string.h_other))
     val night = listOf(R.string.theme_system, R.string.theme_light, R.string.theme_dark, R.string.theme_amoled).map { ctx.getString(it) }
     val nightNow = if (p.black && p.theme != 1) 3 else p.theme
-    ChoiceRow(Icons.Outlined.DarkMode, stringResource(R.string.night), night, nightNow) { i ->
+    ChoiceRow(Icons.Outlined.DarkMode, stringResource(R.string.theme_t), night, nightNow) { i ->
         save { it.copy(theme = if (i == 3) 2 else i, black = i == 3) }
     }
     if (Build.VERSION.SDK_INT >= 31) SwitchRow(Icons.Outlined.Palette, stringResource(R.string.dynamic), stringResource(R.string.dynamic_hint), p.dynamic) { v -> save { it.copy(dynamic = v) } }
@@ -574,7 +625,7 @@ private fun Summary(plan: com.srrecorder.app.ui.Plan, p: Prefs) {
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(stringResource(R.string.sum_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            Text("${plan.w}×${plan.h} · ${plan.fps} FPS · ${if (plan.hevc) "H.265" else "H.264"} · ${ctx.getString(R.string.mbps_s, mb)}",
+            Text("${plan.w}×${plan.h} · ${plan.fps} FPS · ${com.srrecorder.app.ui.codecName(plan.q.mime)} · ${ctx.getString(R.string.mbps_s, mb)}",
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
             Text(stringResource(R.string.sum_size, perMin), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             if (plan.q.compose && p.aspect != 0) Text(stringResource(if (plan.q.crop) R.string.sum_crop else R.string.sum_bars), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -650,35 +701,53 @@ private fun Island(p: Prefs) {
     }
 }
 
-/** Five app icons to tap; the launcher shows the chosen one. */
+/** The app icons to tap, each with its name; the launcher shows the chosen one when the app is left. */
 @Composable
 private fun IconPicker(p: Prefs) {
     val ctx = LocalContext.current
+    val now = com.srrecorder.app.ui.AppIcon.normalize(p.icon)
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.roundToPx() }
-    val icons = remember(px) { com.srrecorder.app.ui.AppIcon.mipmaps.indices.map { com.srrecorder.app.ui.AppIcon.bitmap(ctx, it, px)?.asImageBitmap() } }
+    val choices = com.srrecorder.app.ui.AppIcon.choices
+    val icons = remember(px) { choices.map { com.srrecorder.app.ui.AppIcon.bitmap(ctx, it.id, px)?.asImageBitmap() } }
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Box(Modifier.size(52.dp, 26.dp)) { Icon(Icons.Outlined.Apps, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) }
             Column {
                 Text(stringResource(R.string.app_icon), style = MaterialTheme.typography.bodyLarge)
-                Text(stringResource(com.srrecorder.app.ui.AppIcon.names[p.icon.coerceIn(0, 4)]) + " · " + stringResource(R.string.app_icon_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.app_icon_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth().padding(start = 52.dp, top = 12.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         ) {
-            icons.forEachIndexed { i, img ->
-                val on = i == p.icon
-                androidx.compose.foundation.layout.Box(
-                    Modifier.size(60.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                        .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+            choices.forEachIndexed { i, c ->
+                val on = c.id == now
+                Column(
+                    Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
                         .clickable {
-                            if (i != p.icon) { save { it.copy(icon = i) }; Toast.makeText(ctx, R.string.icon_changed, Toast.LENGTH_SHORT).show() }
-                        },
-                    contentAlignment = androidx.compose.ui.Alignment.Center,
-                ) { img?.let { androidx.compose.foundation.Image(it, stringResource(com.srrecorder.app.ui.AppIcon.names[i]), Modifier.size(52.dp)) } }
+                            if (!on) { save { it.copy(icon = c.id) }; Toast.makeText(ctx, R.string.icon_changed, Toast.LENGTH_SHORT).show() }
+                        }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(60.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                            .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) { icons[i]?.let { androidx.compose.foundation.Image(it, null, Modifier.size(52.dp)) } }
+                    Text(
+                        stringResource(c.name), style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
         }
+        Text(
+            stringResource(R.string.icon_adaptive_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 52.dp, top = 8.dp),
+        )
     }
 }

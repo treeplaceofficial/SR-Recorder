@@ -32,8 +32,10 @@ object EncoderTest {
             val f = Encoders.videoFormat(pick).apply {
                 // As fast as it can: here the limit of the encoder is what is measured.
                 setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt())
-                removeKey(MediaFormat.KEY_MAX_FPS_TO_ENCODER)
-                removeKey(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER)
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    removeKey(MediaFormat.KEY_MAX_FPS_TO_ENCODER)
+                    removeKey(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER)
+                }
             }
             try {
                 codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -147,7 +149,7 @@ object DeviceTest {
         val plan = Quality.plan(ctx, p, screen.w, screen.h, com.srrecorder.app.rec.Watermark.wanted(ctx, p))
         val target = if (p.fps > 0) p.fps else plan.screenHz
         val bitrate = if (p.bitrate > 0) p.bitrate * 1000 else p.bitrate
-        val pick = Encoders.pick(plan.hevc, plan.outW, plan.outH, target, bitrate, p.bitrateMode, p.keySec, plan.screenHz) ?: return@withContext null
+        val pick = Encoders.pick(plan.mime, plan.outW, plan.outH, target, bitrate, p.bitrateMode, p.keySec, plan.screenHz) ?: return@withContext null
         val sig = Quality.sig(pick.codec, plan.outW, plan.outH, plan.screenHz)
         if (!force && p.testSig == sig) return@withContext null
         running = true

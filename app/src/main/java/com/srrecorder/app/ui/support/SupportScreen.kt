@@ -95,7 +95,7 @@ fun SupportScreen() {
     var reset by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val iconNow = com.srrecorder.app.ui.prefs().icon
-    val icon = remember(iconNow) { com.srrecorder.app.ui.AppIcon.bitmap(ctx, iconNow.coerceIn(0, 4), 192)?.asImageBitmap() }
+    val icon = remember(iconNow) { com.srrecorder.app.ui.AppIcon.bitmap(ctx, iconNow, 192)?.asImageBitmap() }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.support))

@@ -25,6 +25,7 @@ data class Prefs(
     val fps: Int = 0,                 // 0 = the most the screen and the encoder give
     val bitrate: Int = -1,            // kbps; 0 = optimal for size and fps, -1 = the most worth having
     val hevc: Boolean = false,        // with codecAuto off: H.265 instead of H.264
+    val av1: Boolean = false,         // with codecAuto off: AV1 (only with a hardware AV1 encoder)
     val codecAuto: Boolean = true,    // the better codec this phone encodes in hardware
     val orientation: Int = 0,         // 0 as now, 1 portrait, 2 landscape
     val engine: Int = 0,              // 0 advanced (MediaCodec), 1 compatible (MediaRecorder)
@@ -140,6 +141,7 @@ class Settings(private val context: Context, scope: CoroutineScope) {
         val fps = intPreferencesKey("fps")
         val bitrate = intPreferencesKey("bitrate")
         val hevc = booleanPreferencesKey("hevc")
+        val av1 = booleanPreferencesKey("av1")
         val orientation = intPreferencesKey("orientation")
         val engine = intPreferencesKey("engine")
         val wholeScreen = booleanPreferencesKey("whole_screen")
@@ -230,7 +232,7 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             resolution = p[K.resolution] ?: d.resolution,
             fps = p[K.fps] ?: d.fps,
             bitrate = p[K.bitrate] ?: d.bitrate,
-            hevc = p[K.hevc] ?: d.hevc,
+            hevc = p[K.hevc] ?: d.hevc, av1 = p[K.av1] ?: d.av1,
             orientation = p[K.orientation] ?: d.orientation,
             engine = p[K.engine] ?: d.engine,
             wholeScreen = p[K.wholeScreen] ?: d.wholeScreen,
@@ -310,7 +312,7 @@ class Settings(private val context: Context, scope: CoroutineScope) {
     suspend fun update(change: (Prefs) -> Prefs) {
         context.store.edit { p ->
             val n = change(read(p))
-            p[K.resolution] = n.resolution; p[K.fps] = n.fps; p[K.bitrate] = n.bitrate; p[K.hevc] = n.hevc
+            p[K.resolution] = n.resolution; p[K.fps] = n.fps; p[K.bitrate] = n.bitrate; p[K.hevc] = n.hevc; p[K.av1] = n.av1
             p[K.orientation] = n.orientation; p[K.engine] = n.engine; p[K.wholeScreen] = n.wholeScreen
             p[K.audio] = n.audio; p[K.sampleRate] = n.sampleRate; p[K.stereo] = n.stereo
             p[K.audioBitrate] = n.audioBitrate; p[K.micBoost] = n.micBoost
@@ -347,7 +349,7 @@ class Settings(private val context: Context, scope: CoroutineScope) {
     companion object {
         /** Quality profiles: what each one sets. Max fps is cut to what the encoder holds when recording starts. */
         fun profile(p: Prefs, which: Int): Prefs = when (which) {
-            1 -> p.copy(profile = 1, resolution = 1080, fps = 60, bitrate = 0, codecAuto = false, hevc = false, engine = 0, bitrateMode = 0)
+            1 -> p.copy(profile = 1, resolution = 1080, fps = 60, bitrate = 0, codecAuto = false, hevc = false, av1 = false, engine = 0, bitrateMode = 0)
             2 -> p.copy(profile = 2, resolution = 0, fps = 60, bitrate = 0, codecAuto = true, engine = 0, bitrateMode = 0)
             3 -> p.copy(profile = 3, resolution = 0, fps = 0, bitrate = -1, codecAuto = true, engine = 0, bitrateMode = 0)
             else -> p.copy(profile = 0)

@@ -152,7 +152,7 @@ private fun scan(ex: MediaExtractor, track: Int, budgetMs: Long): Scan {
     while (true) {
         val t = ex.sampleTime
         if (t < 0) break
-        val size = if (buf != null) ex.readSampleData(buf, 0).toLong() else ex.sampleSize
+        val size = if (Build.VERSION.SDK_INT >= 28) ex.sampleSize else ex.readSampleData(buf!!, 0).toLong()
         if (size > 0) s.bytes += size
         s.samples++
         if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) s.keys++

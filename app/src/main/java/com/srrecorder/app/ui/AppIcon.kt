@@ -5,29 +5,50 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.srrecorder.app.R
 
-/** The app's icons: each is a launcher entry, and only the chosen one is on. */
+/**
+ * The app's icons: each is a launcher entry, and only the chosen one is on.
+ * Ids are kept from earlier versions: 1 tonal, 2 AMOLED, 5 adaptive (the wallpaper's colours).
+ * Earlier icons (0 classic, 3 neon, 4 mint) are read as the nearest current one.
+ */
 object AppIcon {
-    val aliases = listOf("IconClassic", "IconTonal", "IconAmoled", "IconNeon", "IconMint")
-    val names = listOf(R.string.icon_classic, R.string.icon_tonal, R.string.icon_amoled, R.string.icon_neon, R.string.icon_mint)
-    val mipmaps = listOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_1, R.mipmap.ic_launcher_2, R.mipmap.ic_launcher_3, R.mipmap.ic_launcher_4)
+    data class Choice(val id: Int, val alias: String, val name: Int, val mipmap: Int)
 
-    fun set(ctx: Context, which: Int): Boolean = runCatching {
+    val choices = listOf(
+        Choice(2, "IconAmoled", R.string.icon_amoled, R.mipmap.ic_launcher_2),
+        Choice(1, "IconTonal", R.string.icon_tonal, R.mipmap.ic_launcher_1),
+        Choice(5, "IconAdaptive", R.string.icon_adaptive, R.mipmap.ic_launcher_5),
+    )
+    private val legacy = listOf("IconClassic", "IconNeon", "IconMint")
+    private val all = choices.map { it.alias } + legacy
+
+    fun normalize(id: Int): Int = when (id) {
+        1, 2, 5 -> id
+        0 -> 1
+        3 -> 2
+        4 -> 5
+        else -> 2
+    }
+
+    fun choice(id: Int) = choices.first { it.id == normalize(id) }
+
+    private fun cn(ctx: Context, alias: String) = ComponentName(ctx, ctx.packageName + "." + alias)
+
+    fun set(ctx: Context, id: Int): Boolean = runCatching {
         val pm = ctx.packageManager
+        val want = choice(id).alias
         // The new one first, so there is never a moment without an icon.
-        pm.setComponentEnabledSetting(ComponentName(ctx, ctx.packageName + "." + aliases[which]), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-        aliases.forEachIndexed { i, a ->
-            if (i != which) pm.setComponentEnabledSetting(ComponentName(ctx, ctx.packageName + "." + a), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        pm.setComponentEnabledSetting(cn(ctx, want), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        all.filter { it != want }.forEach {
+            pm.setComponentEnabledSetting(cn(ctx, it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         }
     }.isSuccess
 
-    /** The icon the launcher shows now (the manifest turns AMOLED on). */
+    /** The icon the launcher shows now (the manifest turns AMOLED on); -1 when an earlier icon is still on. */
     fun current(ctx: Context): Int {
         val pm = ctx.packageManager
-        aliases.forEachIndexed { i, a ->
-            val st = runCatching { pm.getComponentEnabledSetting(ComponentName(ctx, ctx.packageName + "." + a)) }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
-            if (st == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return i
-        }
-        return 2
+        fun on(a: String) = runCatching { pm.getComponentEnabledSetting(cn(ctx, a)) }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        if (legacy.any(::on)) return -1
+        return choices.firstOrNull { on(it.alias) }?.id ?: 2
     }
 
     /**
@@ -35,12 +56,13 @@ object AppIcon {
      * so the switch waits until the person leaves the app.
      */
     fun applyIfChanged(ctx: Context, wanted: Int) {
-        if (wanted !in aliases.indices || wanted == current(ctx)) return
-        set(ctx, wanted)
+        val id = normalize(wanted)
+        if (id == current(ctx)) return
+        set(ctx, id)
     }
 
-    fun bitmap(ctx: Context, which: Int, px: Int) = runCatching {
-        androidx.core.content.ContextCompat.getDrawable(ctx, mipmaps[which])?.let { d ->
+    fun bitmap(ctx: Context, id: Int, px: Int) = runCatching {
+        androidx.core.content.ContextCompat.getDrawable(ctx, choice(id).mipmap)?.let { d ->
             val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(b)
             d.setBounds(0, 0, px, px); d.draw(c)
