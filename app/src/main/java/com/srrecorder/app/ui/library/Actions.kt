@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -109,34 +110,141 @@ fun RenameDialog(item: Item, onDismiss: () -> Unit) {
 /** What a file really holds: size, frames, codecs, sound tracks. Read from the file itself. */
 private data class Facts(val rows: List<Pair<Int, String>>)
 
+private fun num(v: Double, digits: Int = 1): String = String.format(Locale.getDefault(), "%.${digits}f", v)
+
+private fun rate(ctx: Context, bps: Double): String =
+    if (bps < 1_000_000) ctx.getString(R.string.kbps, (bps / 1000).toInt()) else ctx.getString(R.string.mbps_f, num(bps / 1_000_000))
+
+/** "9:20" for 1200×2670, or the plain ratio when it is no common one. */
+private fun aspect(w: Int, h: Int): String {
+    if (w <= 0 || h <= 0) return ""
+    val big = maxOf(w, h).toDouble() / minOf(w, h)
+    val known = listOf(1 to 1, 5 to 4, 4 to 3, 3 to 2, 16 to 10, 16 to 9, 2 to 1, 18 to 9, 19 to 9, 19.5 to 9, 20 to 9, 21 to 9, 22 to 9)
+    val hit = known.minByOrNull { (a, c) -> kotlin.math.abs(a.toDouble() / c.toDouble() - big) }!!
+    val r = hit.first.toDouble() / hit.second.toDouble()
+    val name = if (kotlin.math.abs(r - big) / big < 0.015) {
+        val a = hit.first.toString().removeSuffix(".0"); val c = hit.second.toString()
+        if (w < h) "$c:$a" else "$a:$c"
+    } else if (w < h) "1:${num(big, 2)}" else "${num(big, 2)}:1"
+    return name
+}
+
+private fun folder(ctx: Context, item: Item): String? {
+    if (item.where != Item.Where.STORE || Build.VERSION.SDK_INT < 29) return null
+    return runCatching {
+        ctx.contentResolver.query(item.uri, arrayOf(android.provider.MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0)?.trimEnd('/') else null
+        }
+    }.getOrNull()
+}
+
+/** What one track holds: samples, their bytes, key frames and the busiest second (frame rate). */
+private class Scan(var samples: Long = 0, var bytes: Long = 0, var keys: Long = 0, var first: Long = -1, var last: Long = -1, var peak: Int = 0, var partial: Boolean = false)
+
+private fun scan(ex: MediaExtractor, track: Int, budgetMs: Long): Scan {
+    val s = Scan()
+    ex.selectTrack(track)
+    ex.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+    val began = android.os.SystemClock.elapsedRealtime()
+    val buf = if (Build.VERSION.SDK_INT < 28) java.nio.ByteBuffer.allocate(8 shl 20) else null
+    var second = -1L
+    var inSecond = 0
+    while (true) {
+        val t = ex.sampleTime
+        if (t < 0) break
+        val size = if (buf != null) ex.readSampleData(buf, 0).toLong() else ex.sampleSize
+        if (size > 0) s.bytes += size
+        s.samples++
+        if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) s.keys++
+        if (s.first < 0) s.first = t
+        s.last = t
+        val sec = t / 1_000_000
+        if (sec != second) { second = sec; inSecond = 0 }
+        inSecond++
+        if (inSecond > s.peak) s.peak = inSecond
+        if (!ex.advance()) break
+        // A long recording at a high bitrate is not read to its end: what was read stands for the rest.
+        if (android.os.SystemClock.elapsedRealtime() - began > budgetMs) { s.partial = true; break }
+    }
+    ex.unselectTrack(track)
+    return s
+}
+
+private fun videoCodec(mime: String, f: MediaFormat): String {
+    val name = when (mime) {
+        MediaFormat.MIMETYPE_VIDEO_AVC -> "H.264"
+        MediaFormat.MIMETYPE_VIDEO_HEVC -> "H.265"
+        MediaFormat.MIMETYPE_VIDEO_AV1 -> "AV1"
+        MediaFormat.MIMETYPE_VIDEO_VP9 -> "VP9"
+        else -> mime.removePrefix("video/").uppercase()
+    }
+    val profile = runCatching { f.getInteger(MediaFormat.KEY_PROFILE) }.getOrNull()
+    val pName = when {
+        profile == null -> null
+        mime == MediaFormat.MIMETYPE_VIDEO_AVC -> mapOf(1 to "Baseline", 2 to "Main", 4 to "Extended", 8 to "High", 16 to "High 10", 65536 to "Constrained Baseline", 524288 to "Constrained High")[profile]
+        mime == MediaFormat.MIMETYPE_VIDEO_HEVC -> mapOf(1 to "Main", 2 to "Main 10", 4 to "Main Still", 4096 to "Main 10 HDR10", 8192 to "Main 10 HDR10+")[profile]
+        else -> null
+    }
+    return if (pName != null) "$name · $pName" else name
+}
+
+private fun audioCodec(mime: String, f: MediaFormat): String {
+    if (mime != MediaFormat.MIMETYPE_AUDIO_AAC) return mime.removePrefix("audio/").uppercase()
+    // The kind of AAC is in the first bits of its setup data.
+    val aot = runCatching { f.getByteBuffer("csd-0")?.let { (it.get(0).toInt() and 0xFF) shr 3 } }.getOrNull()
+        ?: runCatching { f.getInteger(MediaFormat.KEY_AAC_PROFILE) }.getOrNull()
+    return when (aot) {
+        2 -> "AAC-LC"
+        5 -> "HE-AAC"
+        29 -> "HE-AAC v2"
+        else -> "AAC"
+    }
+}
+
+/** A crash-safe recording (fragmented MP4) has an "mvex" box in its header. */
+private fun fragmented(ctx: Context, item: Item): Boolean = runCatching {
+    ctx.contentResolver.openInputStream(item.uri)?.use { ins ->
+        val head = ByteArray(256 * 1024)
+        var n = 0
+        while (n < head.size) { val r = ins.read(head, n, head.size - n); if (r <= 0) break; n += r }
+        String(head, 0, n, Charsets.ISO_8859_1).contains("mvex")
+    } ?: false
+}.getOrDefault(false)
+
 private fun facts(ctx: Context, item: Item): Facts {
     val rows = ArrayList<Pair<Int, String>>()
     rows += R.string.i_name to item.name
     rows += R.string.i_size to fmtSize(ctx, item.size)
     rows += R.string.i_date to fmtDate(ctx, item.date)
     if (!item.video) {
-        if (item.width > 0) rows += R.string.i_resolution to "${item.width}×${item.height}"
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { ctx.contentResolver.openInputStream(item.uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) } }
+        val w = if (o.outWidth > 0) o.outWidth else item.width
+        val h = if (o.outHeight > 0) o.outHeight else item.height
+        if (w > 0 && h > 0) rows += R.string.i_resolution to "$w×$h · ${aspect(w, h)} · " + ctx.getString(R.string.megapixels, num(w * h / 1e6))
+        o.outMimeType?.let { m ->
+            rows += R.string.i_format to when (m) { "image/png" -> ctx.getString(R.string.fmt_png); "image/jpeg" -> "JPEG"; "image/webp" -> "WebP"; else -> m.removePrefix("image/").uppercase() }
+        }
+        if (Build.VERSION.SDK_INT >= 26) o.outColorSpace?.let { rows += R.string.i_color to it.name }
+        folder(ctx, item)?.let { rows += R.string.i_folder to it }
         return Facts(rows)
     }
+    var dur = item.duration
+    var w = item.width
+    var h = item.height
     val r = MediaMetadataRetriever()
     try {
         r.setDataSource(ctx, item.uri)
-        val dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: item.duration
-        val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: item.width
-        val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: item.height
+        dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 } ?: item.duration
+        w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: item.width
+        h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: item.height
         val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        rows += R.string.i_duration to fmtDur(dur)
-        rows += R.string.i_resolution to if (rot == 90 || rot == 270) "${h}×${w}" else "${w}×${h}"
-        if (Build.VERSION.SDK_INT >= 28 && dur > 0) {
-            val frames = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull()
-            if (frames != null && frames > 0) rows += R.string.i_fps to ctx.getString(R.string.i_fps_value, String.format(Locale.US, "%.1f", frames * 1000.0 / dur), frames)
-        }
-        if (dur > 0 && item.size > 0) {
-            val kbps = item.size * 8.0 / dur
-            rows += R.string.i_bitrate to if (kbps < 1000) ctx.getString(R.string.kbps, kbps.toInt()) else ctx.getString(R.string.mbps_f, String.format(Locale.US, "%.1f", kbps / 1000.0))
-        }
+        if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
     } catch (_: Exception) {
     } finally { runCatching { r.release() } }
+    rows += R.string.i_duration to fmtDur(dur)
+    if (w > 0 && h > 0) rows += R.string.i_resolution to "$w×$h · ${aspect(w, h)}"
+
     val ex = MediaExtractor()
     try {
         ex.setDataSource(ctx, item.uri, null)
@@ -145,16 +253,33 @@ private fun facts(ctx: Context, item: Item): Facts {
             val f = ex.getTrackFormat(i)
             val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
             when {
-                mime.startsWith("video/") -> rows += R.string.i_codec to when (mime) {
-                    MediaFormat.MIMETYPE_VIDEO_AVC -> "H.264"
-                    MediaFormat.MIMETYPE_VIDEO_HEVC -> "H.265"
-                    else -> mime.removePrefix("video/")
+                mime.startsWith("video/") -> {
+                    val sc = scan(ex, i, 3000)
+                    val span = (sc.last - sc.first).coerceAtLeast(0)
+                    if (sc.samples > 1 && span > 0) {
+                        val avg = (sc.samples - 1) * 1_000_000.0 / span
+                        // Read only in part: the counts stand for the whole length.
+                        val frames = if (sc.partial && dur > 0) (avg * dur / 1000).toLong() else sc.samples
+                        val approx = if (sc.partial) "≈ " else ""
+                        rows += R.string.i_fps to ctx.getString(R.string.i_fps_full, num(avg), sc.peak, approx + String.format(Locale.getDefault(), "%,d", frames))
+                        rows += R.string.i_video_bitrate to approx + rate(ctx, sc.bytes * 8.0 * 1_000_000 / (span + 1_000_000.0 / avg))
+                        if (sc.keys > 1) rows += R.string.i_keyframes to ctx.getString(R.string.i_keyframe_every, num(span / 1e6 / (sc.keys - 1)))
+                    }
+                    rows += R.string.i_codec to videoCodec(mime, f)
                 }
                 mime.startsWith("audio/") -> {
-                    val rate = runCatching { f.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(0)
+                    val sr = runCatching { f.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(0)
                     val ch = runCatching { f.getInteger(MediaFormat.KEY_CHANNEL_COUNT) }.getOrDefault(0)
-                    val name = if (mime == MediaFormat.MIMETYPE_AUDIO_AAC) "AAC" else mime.removePrefix("audio/")
-                    sounds += "$name · ${rate} Hz · " + ctx.getString(if (ch >= 2) R.string.stereo_short else R.string.mono_short)
+                    val sc = scan(ex, i, 1500)
+                    val span = (sc.last - sc.first).coerceAtLeast(0)
+                    val bps = runCatching { f.getInteger(MediaFormat.KEY_BIT_RATE).toDouble() }.getOrNull()?.takeIf { it > 0 }
+                        ?: if (span > 0 && sc.samples > 1) sc.bytes * 8.0 * 1_000_000 * (sc.samples - 1) / sc.samples / span else null
+                    sounds += listOfNotNull(
+                        audioCodec(mime, f),
+                        if (sr > 0) ctx.getString(R.string.khz, num(sr / 1000.0, if (sr % 1000 == 0) 0 else 1)) else null,
+                        ctx.getString(if (ch >= 2) R.string.stereo_short else R.string.mono_short),
+                        bps?.let { ctx.getString(R.string.kbps, (it / 1000).toInt()) },
+                    ).joinToString(" · ")
                 }
             }
         }
@@ -165,6 +290,9 @@ private fun facts(ctx: Context, item: Item): Facts {
         }
     } catch (_: Exception) {
     } finally { runCatching { ex.release() } }
+    if (dur > 0 && item.size > 0) rows += R.string.i_bitrate to rate(ctx, item.size * 8.0 * 1000 / dur)
+    rows += R.string.i_format to ctx.getString(if (fragmented(ctx, item)) R.string.fmt_mp4_safe else R.string.fmt_mp4)
+    folder(ctx, item)?.let { rows += R.string.i_folder to it }
     return Facts(rows)
 }
 
@@ -176,14 +304,17 @@ fun InfoDialog(item: Item, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.info)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 (f?.rows ?: emptyList()).forEach { (k, v) ->
-                    Row(Modifier.padding(vertical = 4.dp)) {
-                        Text(stringResource(k), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(110.dp))
+                    Row(Modifier.padding(vertical = 5.dp)) {
+                        Text(stringResource(k), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(124.dp))
                         Text(v, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                if (f == null) Text("…")
+                if (f == null) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.padding(end = 12.dp).width(20.dp), strokeWidth = 2.dp)
+                    Text(stringResource(R.string.i_reading))
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
