@@ -706,10 +706,10 @@ private fun Island(p: Prefs) {
 private fun IconPicker(p: Prefs) {
     val ctx = LocalContext.current
     val now = com.srrecorder.app.ui.AppIcon.normalize(p.icon)
-    val px = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.roundToPx() }
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.roundToPx() }
     val choices = com.srrecorder.app.ui.AppIcon.choices
     val icons = remember(px) { choices.map { com.srrecorder.app.ui.AppIcon.bitmap(ctx, it.id, px)?.asImageBitmap() } }
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp)) {
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Box(Modifier.size(52.dp, 26.dp)) { Icon(Icons.Outlined.Apps, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) }
             Column {
@@ -717,37 +717,38 @@ private fun IconPicker(p: Prefs) {
                 Text(stringResource(R.string.app_icon_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(start = 52.dp, top = 12.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-        ) {
+        // One even row across the whole width: every icon the same size and place, the chosen one in a ring.
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
             choices.forEachIndexed { i, c ->
                 val on = c.id == now
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(26)
                 Column(
                     Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                        .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
                         .clickable {
                             if (!on) { save { it.copy(icon = c.id) }; Toast.makeText(ctx, R.string.icon_changed, Toast.LENGTH_SHORT).show() }
                         }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                 ) {
                     androidx.compose.foundation.layout.Box(
-                        Modifier.size(60.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                            .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)),
+                        Modifier.size(74.dp)
+                            .border(2.5.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
+                            .padding(5.dp),
                         contentAlignment = androidx.compose.ui.Alignment.Center,
-                    ) { icons[i]?.let { androidx.compose.foundation.Image(it, null, Modifier.size(52.dp)) } }
+                    ) { icons[i]?.let { androidx.compose.foundation.Image(it, null, Modifier.size(64.dp)) } }
                     Text(
-                        stringResource(c.name), style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                        stringResource(c.name), style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                        fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
                         color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             }
         }
         Text(
             stringResource(R.string.icon_adaptive_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 52.dp, top = 8.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
     }
 }

@@ -388,8 +388,8 @@
     <string name="island_old">Островок для приложений есть с Android 16. Здесь запись видна в обычном уведомлении.</string>
     <string name="app_icon">Значок приложения</string>
     <string name="app_icon_sub">Нажмите на значок, чтобы выбрать</string>
-    <string name="icon_tonal">Экран</string>
-    <string name="icon_amoled">AMOLED</string>
+    <string name="icon_tonal">Светлый</string>
+    <string name="icon_amoled">Тёмный</string>
     <string name="icon_changed">Значок сменится на рабочем столе, когда вы выйдете из приложения</string>
     <plurals name="recovered">
         <item quantity="one">Сохранена %d запись, оставшаяся после сбоя</item>

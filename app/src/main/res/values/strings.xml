@@ -389,8 +389,8 @@
     <string name="island_old">The island for apps exists since Android 16. Here the recording shows in a normal notification.</string>
     <string name="app_icon">App icon</string>
     <string name="app_icon_sub">Tap an icon to choose it</string>
-    <string name="icon_tonal">Screen</string>
-    <string name="icon_amoled">AMOLED</string>
+    <string name="icon_tonal">Light</string>
+    <string name="icon_amoled">Dark</string>
     <string name="icon_changed">The home screen icon changes when you leave the app</string>
     <plurals name="recovered">
         <item quantity="one">%d recording that a sudden stop left unfinished is saved</item>
