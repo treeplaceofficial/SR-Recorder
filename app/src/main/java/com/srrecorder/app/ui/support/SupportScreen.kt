@@ -26,7 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
@@ -106,7 +106,7 @@ fun SupportScreen() {
                     Text(stringResource(R.string.app_title) + " · " + stringResource(R.string.version_n, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
                     Text("Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
                     Spacer(Modifier.height(8.dp))
-                    ItemRow(Icons.Outlined.History, stringResource(R.string.change_log), null, onClick = { changes = true })
+                    ItemRow(Icons.Outlined.AutoAwesome, stringResource(R.string.features), stringResource(R.string.features_sub), onClick = { changes = true })
                     ItemRow(Icons.Outlined.Share, stringResource(R.string.share_app), null, onClick = { shareApp(ctx) })
                     ItemRow(Icons.Outlined.PrivacyTip, stringResource(R.string.privacy), stringResource(R.string.privacy_sub), onClick = { privacy = true })
                 }
@@ -133,8 +133,22 @@ fun SupportScreen() {
 
     if (changes) AlertDialog(
         onDismissRequest = { changes = false },
-        title = { Text(stringResource(R.string.change_log)) },
-        text = { Text(stringResource(R.string.change_log_text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        title = { Text(stringResource(R.string.features)) },
+        text = {
+            // Section names stand out; each point is a line of its own.
+            val raw = stringResource(R.string.features_text)
+            val head = MaterialTheme.colorScheme.primary
+            val shown = androidx.compose.ui.text.buildAnnotatedString {
+                raw.lines().forEachIndexed { i, line ->
+                    if (i > 0) append("\n")
+                    if (line.isNotBlank() && !line.startsWith("•")) {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = head))
+                        append(line); pop()
+                    } else append(line)
+                }
+            }
+            Text(shown, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.verticalScroll(rememberScrollState()))
+        },
         confirmButton = { TextButton(onClick = { changes = false }) { Text(stringResource(R.string.close)) } },
     )
     if (privacy) AlertDialog(
