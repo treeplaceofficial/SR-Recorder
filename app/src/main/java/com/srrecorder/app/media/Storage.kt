@@ -311,8 +311,10 @@ object Storage {
                     }.getOrDefault(false)
                     if (plays) {
                         // Its length is not in its header yet: count it from the samples and write it in.
+                        // (An ordinary MP4 left unpublished by a crash right after its copy already has it.)
                         runCatching { ctx.contentResolver.openFileDescriptor(uri, "rw")?.use { fd ->
-                            com.srrecorder.app.rec.engine.Mp4Duration.patch(fd.fileDescriptor, com.srrecorder.app.rec.engine.Mp4Duration.measure(fd.fileDescriptor) + 33_000)
+                            if (Remux.fragmented(fd.fileDescriptor))
+                                com.srrecorder.app.rec.engine.Mp4Duration.patch(fd.fileDescriptor, com.srrecorder.app.rec.engine.Mp4Duration.measure(fd.fileDescriptor) + 33_000)
                         } }
                         // Then into an ordinary MP4, as a recording that ended well would be.
                         val keep = runCatching { classicStore(ctx, coll, uri) }.getOrNull() ?: uri
