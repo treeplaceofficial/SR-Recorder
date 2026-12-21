@@ -103,6 +103,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !com.srrecorder.app.rec.Rec.state.value.busy) {
+            val wanted = runCatching { App.app.settings.now().icon }.getOrNull()
+            if (wanted != null) AppIcon.applyIfChanged(applicationContext, wanted)
+        }
+    }
+
     companion object {
         const val ACTION_OPEN = "com.srrecorder.app.OPEN"
         const val EXTRA_VIDEO = "video"
@@ -130,6 +138,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 Lib.refresh(this@MainActivity)
+                // Once per phone and settings: measure what the encoder really holds, quietly, while nothing records.
+                App.app.scope.launch { kotlinx.coroutines.delay(2500); runCatching { com.srrecorder.app.rec.engine.DeviceTest.run(applicationContext, force = false) } }
                 // Files changed elsewhere (a gallery, a file manager, the media store coming up) show here too.
                 val again = Runnable { Lib.refresh(this@MainActivity) }
                 val watcher = object : android.database.ContentObserver(android.os.Handler(mainLooper)) {

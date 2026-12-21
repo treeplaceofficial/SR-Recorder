@@ -157,17 +157,23 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
                 IconButton(onClick = { Actions.share(ctx, videos.filter { it.uri in picked }) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share)) }
                 IconButton(onClick = { asking = videos.filter { it.uri in picked } }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
             }
-        } else TopBar(stringResource(R.string.title_videos))
+        } else Column(
+            // The summary belongs to the bar: one piece from the top edge, rounded only below.
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer).padding(bottom = 8.dp),
+        ) {
+            TopBar(stringResource(R.string.title_videos))
+            AnimatedVisibility(s.busy && s.phase != Phase.SHOOTING, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Live(s)
+            }
+            AnimatedVisibility(!s.busy, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Strip(p, resumed, onSettings)
+            }
+        }
 
         LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
             item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AnimatedVisibility(s.busy && s.phase != Phase.SHOOTING, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                        Live(s)
-                    }
-                    AnimatedVisibility(!s.busy, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                        Strip(p, resumed, onSettings)
-                    }
+                Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if ((p.bubble || p.cam || p.quickBubble) && !canOverlay) Hint(stringResource(R.string.hint_overlay), stringResource(R.string.allow), { openOverlaySettings(ctx) })
                     if (s.audioNote != 0 && s.phase == Phase.IDLE) Hint(stringResource(when (s.audioNote) {
                         AudioCapture.NOTE_NO_INNER -> R.string.note_no_inner
@@ -225,8 +231,8 @@ private fun Strip(p: Prefs, resumed: Int, onSettings: () -> Unit) {
         else -> stringResource(R.string.audio_none)
     }
     val mb = String.format(java.util.Locale.US, "%.0f", plan.videoBps / 1e6).let { if (it == "0") "<1" else it }
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onSettings)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    run {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.HighQuality, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -247,8 +253,8 @@ private fun Live(s: RecState) {
     val blink = rememberInfiniteTransition(label = "blink")
     val a by blink.animateFloat(1f, 0.25f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
     val paused = s.phase == Phase.PAUSED
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    run {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).alpha(if (s.phase == Phase.RECORDING) a else 1f).clip(CircleShape).background(if (paused) MaterialTheme.colorScheme.outline else RecRed))
                 Spacer(Modifier.width(10.dp))

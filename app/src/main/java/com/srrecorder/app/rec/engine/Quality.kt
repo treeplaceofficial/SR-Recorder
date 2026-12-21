@@ -88,6 +88,22 @@ object Quality {
         }
     }
 
-    /** Frames a second asked of the encoder: 0 in the settings means the screen's highest rate. */
-    fun fps(p: Prefs, hz: Int): Int = if (p.fps <= 0) hz else p.fps
+    /**
+     * Frames a second asked of the encoder: 0 in the settings means the screen's highest rate,
+     * lowered to what the encoder test measured on this phone, if it measured less.
+     */
+    fun fps(p: Prefs, hz: Int, plan: Plan? = null, encoder: String? = null): Int {
+        if (p.fps > 0) return p.fps
+        if (plan != null && encoder != null && p.testFps > 0 && p.testSig == sig(encoder, plan.outW, plan.outH, hz)) {
+            if (p.testFps >= hz * 0.9) return hz
+            val held = STANDARD.lastOrNull { it <= p.testFps * 1.05 } ?: 30
+            return minOf(hz, held)
+        }
+        return hz
+    }
+
+    private val STANDARD = listOf(24, 30, 48, 50, 60, 72, 90, 96, 100, 120, 144, 160, 165, 180, 240)
+
+    /** Which test result belongs to which phone, encoder and size (a system update tests again). */
+    fun sig(encoder: String, w: Int, h: Int, hz: Int) = "${android.os.Build.FINGERPRINT}|$encoder|${w}x$h@$hz"
 }

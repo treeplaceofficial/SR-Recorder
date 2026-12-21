@@ -71,7 +71,8 @@ object Encoders {
                 val isHevc = mime == MediaFormat.MIMETYPE_VIDEO_HEVC
                 val br = (when {
                     bitrate > 0 -> bitrate
-                    bitrate < 0 -> Geometry.autoBitrate(fit.first, fit.second, fit.third, isHevc, max = true)
+                    // "Maximum": everything the encoder takes (Xiaomi 15: H.265 160, H.264 220 Mbit/s).
+                    bitrate < 0 -> vc.bitrateRange.upper
                     else -> Geometry.autoBitrate(fit.first, fit.second, fit.third, isHevc)
                 }).coerceIn(vc.bitrateRange.lower, vc.bitrateRange.upper)
                 val ec = caps.encoderCapabilities
@@ -173,6 +174,9 @@ object Encoders {
         // Not sooner than 100 ms: a repeat close before a real frame would only add a doubled frame.
         setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L)
         if (Build.VERSION.SDK_INT >= 29) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, p.fps.toFloat())
+        // Real time, at the full rate: the encoder must not save power by working slower.
+        setInteger(MediaFormat.KEY_PRIORITY, 0)
+        setInteger(MediaFormat.KEY_OPERATING_RATE, p.fps)
     }
 }
 
@@ -185,10 +189,71 @@ class MuxRef {
  * MediaMuxer that waits until every track has its format, keeps samples that came early,
  * starts its file at the first whole picture, and never writes a time that goes back.
  */
-class Mux(fd: FileDescriptor, tracks: Int) {
+/**
+ * Where the samples go. The fragmented MP4 keeps everything written up to the last ~2 seconds
+ * readable even when the phone switches off or the app is killed; the classic MP4 only on a clean stop.
+ */
+private interface Sink {
+    fun add(format: MediaFormat): Int
+    fun start()
+    fun write(id: Int, buf: ByteBuffer, info: MediaCodec.BufferInfo)
+    fun stop()
+    fun release()
+}
+
+private class ClassicSink(fd: FileDescriptor) : Sink {
+    private val m = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+    override fun add(format: MediaFormat) = m.addTrack(format)
+    override fun start() = m.start()
+    override fun write(id: Int, buf: ByteBuffer, info: MediaCodec.BufferInfo) = m.writeSampleData(id, buf, info)
+    override fun stop() = m.stop()
+    override fun release() = m.release()
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class FragmentedSink(private val fd: FileDescriptor) : Sink {
+    private val file = java.io.FileOutputStream(fd)
+    private val out = TfdtStream(java.io.BufferedOutputStream(file, 1 shl 20))
+    @Suppress("DEPRECATION")
+    private val m = androidx.media3.muxer.FragmentedMp4Muxer.Builder(out).setFragmentDurationMs(2000).setSampleCopyingEnabled(true).build()
+    private var tracks = 0
+    private val audio = HashSet<Int>()
+    private var lastSync = 0L
+
+    override fun add(format: MediaFormat): Int {
+        var f = androidx.media3.common.util.MediaFormatUtil.createFormatFromMediaFormat(format)
+        if (f.codecs == null && f.sampleMimeType == androidx.media3.common.MimeTypes.AUDIO_AAC) {
+            val he = runCatching { format.getInteger(MediaFormat.KEY_AAC_PROFILE) }.getOrDefault(2) == android.media.MediaCodecInfo.CodecProfileLevel.AACObjectHE
+            f = f.buildUpon().setCodecs(if (he) "mp4a.40.5" else "mp4a.40.2").build()
+        }
+        tracks++
+        val id = m.addTrack(f)
+        if (f.sampleMimeType?.startsWith("audio/") == true) { audio += id; out.audioTracks += id } else out.videoTracks += id
+        return id
+    }
+
+    override fun start() {}
+
+    override fun write(id: Int, buf: ByteBuffer, info: MediaCodec.BufferInfo) {
+        var flags = 0
+        // Every sound sample stands on its own.
+        if (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 || id in audio) flags = flags or androidx.media3.common.C.BUFFER_FLAG_KEY_FRAME
+        out.sample(id, info.presentationTimeUs)
+        m.writeSampleData(id, buf, androidx.media3.muxer.BufferInfo(info.presentationTimeUs, info.size, flags))
+        out.flush()
+        // What is written reaches the storage itself, not only the system's cache.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastSync > 2500) { lastSync = now; runCatching { fd.sync() } }
+    }
+
+    override fun stop() { m.close(); runCatching { out.flush(); fd.sync() } }
+    override fun release() {}
+}
+
+class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: Boolean = true) {
     companion object { const val VIDEO = 0; const val AUDIO = 1; const val AUDIO2 = 2 }
 
-    private val muxer = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+    private var muxer: Sink = if (fragmented) runCatching<Sink> { FragmentedSink(fd) }.getOrElse { ClassicSink(fd) } else ClassicSink(fd)
     private var expected = tracks
     private val ids = IntArray(3) { -1 }
     private val formats = arrayOfNulls<MediaFormat>(3)
@@ -207,7 +272,17 @@ class Mux(fd: FileDescriptor, tracks: Int) {
     fun add(kind: Int, format: MediaFormat) {
         if (stopped || ids[kind] >= 0) return
         formats[kind] = format
-        ids[kind] = muxer.addTrack(format)
+        ids[kind] = try {
+            muxer.add(format)
+        } catch (e: Exception) {
+            // Nothing is written before the first sample: the classic file can still take over.
+            if (muxer !is ClassicSink) {
+                Log.w("Mux", "fragmented MP4 refused ${format.getString(MediaFormat.KEY_MIME)}, using the classic file", e)
+                muxer = ClassicSink(fd)
+                for (k in 0..2) if (k != kind && ids[k] >= 0) ids[k] = muxer.add(formats[k]!!)
+                muxer.add(format)
+            } else throw e
+        }
         maybeStart()
     }
 
@@ -222,7 +297,7 @@ class Mux(fd: FileDescriptor, tracks: Int) {
     /** The next file of the same recording, already knowing every format. */
     @Synchronized
     fun successor(fd: FileDescriptor): Mux {
-        val n = Mux(fd, ids.count { it >= 0 })
+        val n = Mux(fd, ids.count { it >= 0 }, fragmented)
         for (k in 0..2) formats[k]?.let { if (ids[k] >= 0) n.add(k, it) }
         return n
     }
@@ -269,7 +344,11 @@ class Mux(fd: FileDescriptor, tracks: Int) {
         last[kind] = pts
         val i = MediaCodec.BufferInfo().apply { set(info.offset, info.size, pts, info.flags) }
         buf.position(info.offset); buf.limit(info.offset + info.size)
-        muxer.writeSampleData(id, buf, i)
+        try {
+            muxer.write(id, buf, i)
+        } catch (e: Exception) {
+            Log.e("Mux", "write", e); return
+        }
         bytes += info.size
         if (kind == VIDEO) videoSamples++
     }
@@ -280,7 +359,12 @@ class Mux(fd: FileDescriptor, tracks: Int) {
         if (stopped) return false
         stopped = true
         val ok = try {
-            if (started && videoSamples > 0) { muxer.stop(); true } else false
+            if (started && videoSamples > 0) {
+                muxer.stop()
+                // The fragmented file is told its length, so galleries show it.
+                if (muxer is FragmentedSink) Mp4Duration.patch(fd, last.max() + 33_000)
+                true
+            } else false
         } catch (e: Exception) {
             Log.e("Mux", "stop", e); false
         }

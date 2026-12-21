@@ -317,11 +317,12 @@ fun plan(ctx: Context, p: Prefs): Plan {
     val s = screenSize(ctx)
     val q = com.srrecorder.app.rec.engine.Quality.plan(ctx, p, s.w, s.h, com.srrecorder.app.rec.Watermark.wanted(ctx, p))
     val caps = runCatching { com.srrecorder.app.rec.engine.Encoders.caps(q.hevc, q.outW, q.outH) }.getOrNull()
-    val want = com.srrecorder.app.rec.engine.Quality.fps(p, q.screenHz)
+    val want = com.srrecorder.app.rec.engine.Quality.fps(p, q.screenHz, q, caps?.name)
     val fps = minOf(want, caps?.maxFps?.takeIf { it > 0 } ?: want)
     var v = when {
         p.bitrate > 0 -> p.bitrate * 1000L
-        else -> com.srrecorder.app.rec.engine.Geometry.autoBitrate(q.outW, q.outH, fps, q.hevc, max = p.bitrate < 0).toLong()
+        p.bitrate < 0 -> (caps?.maxBitrate ?: com.srrecorder.app.rec.engine.Geometry.autoBitrate(q.outW, q.outH, fps, q.hevc, max = true)).toLong()
+        else -> com.srrecorder.app.rec.engine.Geometry.autoBitrate(q.outW, q.outH, fps, q.hevc).toLong()
     }
     caps?.let { v = v.coerceAtMost(it.maxBitrate.toLong()) }
     val tracks = if (!p.hasAudio) 0 else if (p.split && p.audio == Prefs.AUDIO_BOTH) 2 else 1

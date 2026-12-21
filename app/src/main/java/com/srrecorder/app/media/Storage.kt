@@ -214,9 +214,14 @@ object Storage {
     }
 
     /** Recordings left half-written when the process was killed (Android 10+: still pending). */
-    fun dropBroken(ctx: Context) {
-        if (Build.VERSION.SDK_INT < 29) return
-        if (com.srrecorder.app.rec.Rec.state.value.busy) return
+    /**
+     * Files left unfinished by a sudden stop. A recording that still plays (fragmented MP4 keeps it readable)
+     * is kept and shown; the rest is removed. Returns how many recordings came back.
+     */
+    fun dropBroken(ctx: Context): Int {
+        if (Build.VERSION.SDK_INT < 29) return 0
+        if (com.srrecorder.app.rec.Rec.state.value.busy) return 0
+        var saved = 0
         val cut = System.currentTimeMillis() / 1000 - 120
         for (coll in listOf(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY))) {
             val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED)
@@ -234,10 +239,30 @@ object Storage {
             }
             c?.use {
                 while (it.moveToNext()) {
-                    if (it.getLong(1) < cut) runCatching { ctx.contentResolver.delete(ContentUris.withAppendedId(coll, it.getLong(0)), null, null) }
+                    if (it.getLong(1) >= cut) continue
+                    val uri = ContentUris.withAppendedId(coll, it.getLong(0))
+                    val plays = coll.toString().contains("video") && runCatching {
+                        ctx.contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
+                            val ex = android.media.MediaExtractor()
+                            try {
+                                ex.setDataSource(fd.fileDescriptor)
+                                (0 until ex.trackCount).any { t -> ex.getTrackFormat(t).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true } &&
+                                    run { ex.selectTrack(0); ex.sampleTime >= 0 }
+                            } finally { ex.release() }
+                        } ?: false
+                    }.getOrDefault(false)
+                    if (plays) {
+                        // Its length is not in its header yet: count it from the samples and write it in.
+                        runCatching { ctx.contentResolver.openFileDescriptor(uri, "rw")?.use { fd ->
+                            com.srrecorder.app.rec.engine.Mp4Duration.patch(fd.fileDescriptor, com.srrecorder.app.rec.engine.Mp4Duration.measure(fd.fileDescriptor) + 33_000)
+                        } }
+                        runCatching { ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
+                            .onSuccess { saved++ }
+                    } else runCatching { ctx.contentResolver.delete(uri, null, null) }
                 }
             }
         }
+        return saved
     }
 
     // ---------- library ----------

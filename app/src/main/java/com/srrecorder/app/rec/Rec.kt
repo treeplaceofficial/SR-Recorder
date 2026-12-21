@@ -43,6 +43,8 @@ data class RecState(
     val hot: Boolean = false,
     /** Files saved during this recording because of the size limit. */
     val parts: Int = 0,
+    /** Bytes in the current file. */
+    val bytes: Long = 0,
 ) {
     val busy get() = phase != Phase.IDLE
     val recording get() = phase == Phase.RECORDING || phase == Phase.PAUSED

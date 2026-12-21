@@ -35,7 +35,7 @@ object Geometry {
     /** Bits per second that keep screen text sharp without wasting space. */
     fun autoBitrate(w: Int, h: Int, fps: Int, hevc: Boolean, max: Boolean = false): Int {
         // "max": about twice the optimal amount, where screen video stops getting visibly better.
-        val bpp = if (max) (if (hevc) 0.16 else 0.24) else (if (hevc) 0.07 else 0.11)
+        val bpp = if (max) (if (hevc) 0.16 else 0.24) else (if (hevc) 0.10 else 0.15)
         val v = w.toDouble() * h * fps.coerceIn(10, 240) * bpp
         return v.toLong().coerceIn(2_000_000L, if (max) 200_000_000L else 80_000_000L).toInt()
     }

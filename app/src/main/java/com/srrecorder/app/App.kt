@@ -25,7 +25,19 @@ class App : Application() {
         channels()
         scope.launch { runCatching { settings.migrate() } }
         // Files left unfinished by a killed process cannot be played: take them away.
-        scope.launch(Dispatchers.IO) { runCatching { Storage.dropBroken(this@App) } }
+        scope.launch(Dispatchers.IO) {
+            val saved = runCatching { Storage.dropBroken(this@App) }.getOrDefault(0)
+            if (saved > 0) runCatching {
+                val n = androidx.core.app.NotificationCompat.Builder(this@App, CH_DONE)
+                    .setSmallIcon(R.drawable.ic_stat_rec)
+                    .setContentTitle(getString(R.string.recovered_title))
+                    .setContentText(resources.getQuantityString(R.plurals.recovered, saved, saved))
+                    .setAutoCancel(true)
+                    .setContentIntent(android.app.PendingIntent.getActivity(this@App, 7, android.content.Intent(this@App, com.srrecorder.app.ui.MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE))
+                    .build()
+                getSystemService(NotificationManager::class.java).notify(4242, n)
+            }
+        }
     }
 
     private fun channels() {

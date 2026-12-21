@@ -62,7 +62,7 @@ class CodecEngine(
             if (a.prepare()) { audio = a; audioTracks = a.tracks }
             audioNote = a.note
         }
-        mux.m = Mux(out.pfd.fileDescriptor, 1 + audioTracks)
+        mux.m = Mux(out.pfd.fileDescriptor, 1 + audioTracks, prefs.safeFile)
         codec = MediaCodec.createByCodecName(pick.codec)
         val cb = object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(c: MediaCodec, index: Int) {}
@@ -115,8 +115,21 @@ class CodecEngine(
         Log.i(tag, "video ${pick.codec} ${pick.w}x${pick.h}@${pick.fps} ${pick.bitrate / 1000}k, audio tracks=$audioTracks")
     }
 
+    /**
+     * A whole picture every few seconds by the clock, not by the frame count: a still screen sends few
+     * frames, and the crash-safe file can only close a piece of the video at a whole picture.
+     */
+    private val keyTick = object : Runnable {
+        override fun run() {
+            if (stopping) return
+            runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
+            handler.postDelayed(this, pick.keySec.coerceIn(1, 10) * 1000L)
+        }
+    }
+
     override fun start() {
         audio?.start()
+        handler.postDelayed(keyTick, pick.keySec.coerceIn(1, 10) * 1000L)
     }
 
     override fun pause() {
@@ -131,6 +144,16 @@ class CodecEngine(
     override fun key() {
         needKey = true
         runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
+    }
+
+    /** The bitrate now asked of the encoder; it can change while recording (heat). */
+    @Volatile var bitrate = pick.bitrate
+        private set
+
+    /** Changes the bitrate without stopping: used when the phone gets very hot. */
+    fun setBitrate(bps: Int) {
+        val v = bps.coerceAtLeast(1_000_000)
+        if (runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, v) }) }.isSuccess) bitrate = v
     }
 
     /**
@@ -149,6 +172,7 @@ class CodecEngine(
 
     override fun stop(): Boolean {
         stopping = true
+        handler.removeCallbacks(keyTick)
         runCatching { audio?.stop() }
         runCatching { codec.signalEndOfInputStream() }
         eos.await(3, TimeUnit.SECONDS)

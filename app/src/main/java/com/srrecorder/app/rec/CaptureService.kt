@@ -45,6 +45,7 @@ import com.srrecorder.app.core.Prefs
 import com.srrecorder.app.media.Shots
 import com.srrecorder.app.media.Storage
 import com.srrecorder.app.overlay.Bubble
+import com.srrecorder.app.overlay.Pill
 import com.srrecorder.app.overlay.Countdown
 import com.srrecorder.app.overlay.DrawLayer
 import com.srrecorder.app.overlay.FaceCam
@@ -113,6 +114,7 @@ class CaptureService : LifecycleService() {
     private var countdown: Countdown? = null
     /** Draws the screen into the encoder when the shape differs or a watermark is on. */
     private var comp: Compositor? = null
+    private var pill: Pill? = null
     /** What the virtual display draws into while recording: the compositor or the encoder itself. */
     private var recSurface: android.view.Surface? = null
     private var screenReceiver: BroadcastReceiver? = null
@@ -219,7 +221,8 @@ class CaptureService : LifecycleService() {
         val (sw, sh, dpi) = screen()
         val wm = Watermark.wanted(this, p)
         val plan = withContext(Dispatchers.IO) { Quality.plan(this@CaptureService, p, sw, sh, wm) }
-        val wantFps = Quality.fps(p, plan.screenHz)
+        val encName = withContext(Dispatchers.IO) { runCatching { Encoders.caps(plan.hevc, plan.outW, plan.outH)?.name }.getOrNull() }
+        val wantFps = Quality.fps(p, plan.screenHz, plan, encName)
         val bitrate = if (p.bitrate > 0) p.bitrate * 1000 else p.bitrate
         val pick = withContext(Dispatchers.IO) { Encoders.pick(plan.hevc, plan.outW, plan.outH, wantFps, bitrate, p.bitrateMode, p.keySec, plan.screenHz) }
             ?: throw IllegalStateException(getString(R.string.err_codec))
@@ -264,7 +267,7 @@ class CaptureService : LifecycleService() {
         Rec.set(this) {
             it.copy(phase = Phase.RECORDING, startedAt = SystemClock.elapsedRealtime(), pausedAt = 0, pausedTotal = 0, countdown = 0, audioNote = note,
                 w = pick.w, h = pick.h, fpsChosen = pick.fps, fps = -1, codec = if (pick.mime == android.media.MediaFormat.MIMETYPE_VIDEO_HEVC) "H.265" else "H.264",
-                sound = sound, engineName = if (e is CodecEngine) 0 else 1, micBusy = false, hot = false, parts = 0)
+                sound = sound, engineName = if (e is CodecEngine) 0 else 1, micBusy = false, hot = false, parts = 0, bytes = 0)
         }
         if (p.fps > 0 && pick.fps < p.fps) toast(getString(R.string.fps_cut, p.fps, pick.fps))
         if (note != 0) toast(getString(when (note) {
@@ -281,6 +284,7 @@ class CaptureService : LifecycleService() {
         if (Overlay.can(this)) {
             val oc = Overlay.context(this)
             if (p.bubble) bubble = Bubble.recording(oc, p, this).also { it.show() }
+            if (p.pill) pill = Pill(oc, p).also { it.show() }
             if (p.cam) toggleCam()
         }
         if (p.screenOff != 0) {
@@ -335,18 +339,29 @@ class CaptureService : LifecycleService() {
                 if (p.sizeLimitMb > 0 && e.fileBytes > p.sizeLimitMb * 1_000_000L) rotate(e)
             }
             val free = Storage.free().let { if (it <= 0) Long.MAX_VALUE else it }
-            if (free < 300L * 1024 * 1024) { toast(getString(R.string.low_space)); stopRecording(); break }
-            val hot = Build.VERSION.SDK_INT >= 29 && pm.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE
-            if (hot && !warnedHot) { warnedHot = true; toast(getString(R.string.hot)) }
+            // Keep room for the end of the file: at 160 Mbit/s that is 20 MB a second.
+            val perSec = ((e as? CodecEngine)?.bitrate ?: 16_000_000) / 8L
+            if (free < maxOf(300L * 1024 * 1024, perSec * 30)) { toast(getString(R.string.low_space)); stopRecording(); break }
+            val heat = if (Build.VERSION.SDK_INT >= 29) pm.currentThermalStatus else 0
+            val hot = heat >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+            if (hot && !warnedHot) {
+                warnedHot = true
+                // Less work for the encoder, so the phone does not cut the recording or the frame rate.
+                if (e is CodecEngine && e.bitrate > 20_000_000) {
+                    e.setBitrate((e.bitrate * 0.6).toInt())
+                    toast(getString(R.string.hot_lowered, e.bitrate / 1_000_000))
+                } else toast(getString(R.string.hot))
+            }
+            if (heat >= android.os.PowerManager.THERMAL_STATUS_CRITICAL) { toast(getString(R.string.hot_stop)); stopRecording(); break }
             var micBusy = false
             if (Build.VERSION.SDK_INT >= 29 && p.needsMic && e.hasAudio) {
                 val session = (e as? CodecEngine)?.micSession ?: 0
                 micBusy = runCatching { am.activeRecordingConfigurations.any { c -> c.isClientSilenced && (session == 0 || c.clientAudioSessionId == session) } }.getOrDefault(false)
                 if (micBusy && !warnedMic) { warnedMic = true; toast(getString(R.string.mic_busy)) }
             }
-            Rec.set(null) { it.copy(fps = fps, hot = hot, micBusy = micBusy) }
+            Rec.set(null) { it.copy(fps = fps, hot = hot, micBusy = micBusy, bytes = (e as? CodecEngine)?.fileBytes ?: it.bytes) }
             val note = "$fps|$hot|$micBusy|${s.phase}"
-            if (note != lastNote && (fps < 0 || System.currentTimeMillis() / 1000 % 2 == 0L || hot || micBusy)) { lastNote = note; notify(recNotification()) }
+            if (note != lastNote && (fps < 0 || System.currentTimeMillis() / 1000 % 2 == 0L || hot || micBusy || p.islandShow >= 2)) { lastNote = note; notify(recNotification()) }
         }
     }
 
@@ -505,6 +520,7 @@ class CaptureService : LifecycleService() {
     private fun removeExtras() {
         countdown?.hide(); countdown = null
         bubble?.hide(); bubble = null
+        pill?.hide(); pill = null
         draw?.hide(); draw = null
         cam?.hide(); cam = null
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }; screenReceiver = null
@@ -626,6 +642,19 @@ class CaptureService : LifecycleService() {
             .setShowWhen(true)
             .setWhen(System.currentTimeMillis() - s.elapsed())
             .setUsesChronometer(!paused)
+            .setColor(0xFFFF3B30.toInt())
+        if (p.island) {
+            // A Live Update: a chip by the clock, the island on Xiaomi, Fluid Cloud on OPPO, Now Bar on Samsung.
+            b.setRequestPromotedOngoing(true)
+            val chip = when {
+                paused -> getString(R.string.chip_pause)
+                p.islandShow == 1 -> "REC"
+                p.islandShow == 2 && s.fps >= 0 -> "${s.fps} FPS"
+                p.islandShow == 3 -> com.srrecorder.app.ui.fmtSize(this, s.bytes).replace(" ", "")
+                else -> null
+            }
+            if (chip != null) b.setShortCriticalText(chip.take(7))
+        }
         if (engine !is RecorderEngine || Build.VERSION.SDK_INT >= 24) {
             if (paused) b.addAction(R.drawable.ic_play, getString(R.string.resume), act(ACTION_RESUME, 2))
             else b.addAction(R.drawable.ic_pause, getString(R.string.pause), act(ACTION_PAUSE, 3))

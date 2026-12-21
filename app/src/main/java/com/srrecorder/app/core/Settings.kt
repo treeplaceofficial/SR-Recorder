@@ -108,6 +108,15 @@ data class Prefs(
     val textPct: Int = 45,            // text height, tenths of % of the video's short side
     val textAnchor: Int = 7,
     val textBold: Boolean = true,
+    // 1.3: crash-safe files, the island, the pill, the app icon, the encoder test
+    val safeFile: Boolean = true,     // fragmented MP4: a sudden stop loses at most ~2 seconds
+    val island: Boolean = true,       // the recording notification as a Live Update (status bar chip, Xiaomi island)
+    val islandShow: Int = 0,          // 0 time, 1 REC, 2 frame rate, 3 file size
+    val pill: Boolean = false,        // a black pill around the front camera (it is in the video)
+    val pillFps: Boolean = true,
+    val icon: Int = 2,                // the app icon: 0 classic, 1 tonal, 2 AMOLED, 3 neon, 4 mint
+    val testSig: String = "",         // what the encoder test measured: device, encoder, size, rate
+    val testFps: Int = 0,             // frames a second the encoder kept up with (0 = not tested)
 ) {
     val hasAudio get() = audio != AUDIO_NONE
     val needsMic get() = audio == AUDIO_MIC || audio == AUDIO_BOTH
@@ -200,6 +209,14 @@ class Settings(private val context: Context, scope: CoroutineScope) {
         val textAnchor = intPreferencesKey("text_anchor")
         val textBold = booleanPreferencesKey("text_bold")
         val codecAuto = booleanPreferencesKey("codec_auto")
+        val safeFile = booleanPreferencesKey("safe_file")
+        val island = booleanPreferencesKey("island")
+        val islandShow = intPreferencesKey("island_show")
+        val pill = booleanPreferencesKey("pill")
+        val pillFps = booleanPreferencesKey("pill_fps")
+        val icon = intPreferencesKey("icon")
+        val testSig = stringPreferencesKey("test_sig")
+        val testFps = intPreferencesKey("test_fps")
         val version = intPreferencesKey("version")
     }
 
@@ -273,6 +290,9 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             logoPct = p[K.logoPct] ?: d.logoPct, logoAnchor = p[K.logoAnchor] ?: d.logoAnchor,
             textPct = p[K.textPct] ?: d.textPct, textAnchor = p[K.textAnchor] ?: d.textAnchor, textBold = p[K.textBold] ?: d.textBold,
             codecAuto = p[K.codecAuto] ?: d.codecAuto,
+            safeFile = p[K.safeFile] ?: d.safeFile, island = p[K.island] ?: d.island, islandShow = p[K.islandShow] ?: d.islandShow,
+            pill = p[K.pill] ?: d.pill, pillFps = p[K.pillFps] ?: d.pillFps, icon = p[K.icon] ?: d.icon,
+            testSig = p[K.testSig] ?: d.testSig, testFps = p[K.testFps] ?: d.testFps,
         )
     }
 
@@ -308,6 +328,8 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             p[K.bitrateMode] = n.bitrateMode; p[K.keySec] = n.keySec; p[K.audioCodec] = n.audioCodec
             p[K.camPct] = n.camPct; p[K.camShape] = n.camShape; p[K.logoPct] = n.logoPct; p[K.logoAnchor] = n.logoAnchor
             p[K.textPct] = n.textPct; p[K.textAnchor] = n.textAnchor; p[K.textBold] = n.textBold; p[K.codecAuto] = n.codecAuto
+            p[K.safeFile] = n.safeFile; p[K.island] = n.island; p[K.islandShow] = n.islandShow; p[K.pill] = n.pill; p[K.pillFps] = n.pillFps
+            p[K.icon] = n.icon; p[K.testSig] = n.testSig; p[K.testFps] = n.testFps
         }
     }
 

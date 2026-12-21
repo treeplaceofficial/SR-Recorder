@@ -28,6 +28,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.FitScreen
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Place
@@ -227,6 +231,7 @@ private fun Main(go: (Int) -> Unit) {
     Gap()
     Header(stringResource(R.string.h_video))
     Summary(plan, p)
+    TestRow(p, plan)
     val profiles = listOf(R.string.prof_own, R.string.prof_stable, R.string.prof_balance, R.string.prof_max).map { ctx.getString(it) }
     ChoiceRow(Icons.Outlined.HighQuality, stringResource(R.string.profile), profiles, p.profile.coerceIn(0, 3), sub = profiles[p.profile.coerceIn(0, 3)] + "\n" + ctx.getString(listOf(R.string.prof_own_sub, R.string.prof_stable_sub, R.string.prof_balance_sub, R.string.prof_max_sub)[p.profile.coerceIn(0, 3)])) { i ->
         save { Store.profile(it, i) }
@@ -282,7 +287,7 @@ private fun Main(go: (Int) -> Unit) {
     val mb = { bps: Long -> String.format(Locale.US, if (bps < 10_000_000) "%.1f" else "%.0f", bps / 1e6) }
     val brNames = BITRATE.map { k ->
         when (k) {
-            -1 -> ctx.getString(R.string.br_max, mb(com.srrecorder.app.rec.engine.Geometry.autoBitrate(plan.w, plan.h, plan.fps, plan.hevc, max = true).toLong().coerceAtMost(maxBr.toLong())))
+            -1 -> if (maxBr < Int.MAX_VALUE) ctx.getString(R.string.br_max, mb(maxBr.toLong())) else ctx.getString(R.string.br_max_unknown)
             0 -> ctx.getString(R.string.br_auto, mb(com.srrecorder.app.rec.engine.Geometry.autoBitrate(plan.w, plan.h, plan.fps, plan.hevc).toLong().coerceAtMost(maxBr.toLong())))
             CUSTOM_BR -> ctx.getString(R.string.br_custom)
             else -> ctx.getString(R.string.mbps, k / 1000) + if (k * 1000L > maxBr) " — " + ctx.getString(R.string.br_over) else ""
@@ -318,6 +323,7 @@ private fun Main(go: (Int) -> Unit) {
     val tree = if (Storage.treeUsable(ctx, p.folder)) Storage.treeName(ctx, p.folder) else null
     ItemRow(Icons.Outlined.Folder, stringResource(R.string.folder), tree ?: stringResource(R.string.folder_default), onClick = { runCatching { folder.launch(null) } })
     if (tree != null) ItemRow(Icons.Outlined.Restore, stringResource(R.string.folder_reset), stringResource(R.string.folder_default), onClick = { save { it.copy(folder = "") }; Lib.refresh(ctx) })
+    SwitchRow(Icons.Outlined.Shield, stringResource(R.string.safe_file), stringResource(R.string.safe_file_sub), p.safeFile) { v -> save { it.copy(safeFile = v) } }
 
     Gap()
     Header(stringResource(R.string.h_audio))
@@ -363,6 +369,10 @@ private fun Main(go: (Int) -> Unit) {
     Text(stringResource(R.string.wm_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 72.dp, end = 20.dp, bottom = 12.dp))
 
     Gap()
+    Header(stringResource(R.string.h_island))
+    Island(p)
+
+    Gap()
     Header(stringResource(R.string.h_shots))
     ChoiceRow(Icons.Outlined.Image, stringResource(R.string.shot_format), listOf("PNG", "JPEG", "WebP"), p.shotFormat) { i -> save { it.copy(shotFormat = i) } }
     if (p.shotFormat != 0) SliderRow(Icons.Outlined.ScreenshotMonitor, stringResource(R.string.shot_quality), p.shotQuality.toFloat(), 50f..100f, 9, { "${it.toInt()}" }) { v -> save { it.copy(shotQuality = v.toInt()) } }
@@ -375,6 +385,7 @@ private fun Main(go: (Int) -> Unit) {
         save { it.copy(theme = if (i == 3) 2 else i, black = i == 3) }
     }
     if (Build.VERSION.SDK_INT >= 31) SwitchRow(Icons.Outlined.Palette, stringResource(R.string.dynamic), stringResource(R.string.dynamic_hint), p.dynamic) { v -> save { it.copy(dynamic = v) } }
+    IconPicker(p)
     if (Build.VERSION.SDK_INT >= 33) ItemRow(Icons.Outlined.Language, stringResource(R.string.language), stringResource(R.string.language_hint), onClick = {
         openIntent(ctx, Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + ctx.packageName)))
     })
@@ -561,4 +572,100 @@ private fun Swatch(c: Int) {
             .background(if (c == 0) MaterialTheme.colorScheme.surfaceVariant else Color(c))
             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
     )
+}
+
+
+/** The quiet encoder test: what this phone really holds at these settings, and a way to run it again. */
+@Composable
+private fun TestRow(p: Prefs, plan: com.srrecorder.app.ui.Plan) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<com.srrecorder.app.rec.engine.EncoderTest.Result?>(null) }
+    val sig = plan.caps?.name?.let { Quality.sig(it, plan.q.outW, plan.q.outH, plan.hz) }
+    val tested = sig != null && p.testSig == sig && p.testFps > 0
+    val sub = when {
+        running -> stringResource(R.string.test_running)
+        tested && p.testFps >= plan.hz * 0.9 -> stringResource(R.string.test_ok, p.testFps, plan.hz)
+        tested -> stringResource(R.string.test_low, p.testFps, plan.fps)
+        else -> stringResource(R.string.test_sub)
+    }
+    ItemRow(Icons.Outlined.Speed, stringResource(R.string.test_title), sub, enabled = !running, onClick = {
+        running = true
+        scope.launch {
+            result = runCatching { com.srrecorder.app.rec.engine.DeviceTest.run(ctx.applicationContext, force = true) }.getOrNull()
+            running = false
+            if (result == null) Toast.makeText(ctx, R.string.test_busy, Toast.LENGTH_SHORT).show()
+        }
+    }) { if (running) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+    result?.let { r ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { result = null },
+            title = { Text(stringResource(R.string.test_title)) },
+            text = {
+                Text(if (r.error != null) stringResource(R.string.test_failed, r.error)
+                else stringResource(R.string.test_result, r.encoder, r.w, r.h, r.bitrate / 1_000_000, r.fps, plan.hz))
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { result = null }) { Text(stringResource(R.string.close)) } },
+        )
+    }
+}
+
+/** The recording in the status bar chip and the island, and the optional pill around the camera. */
+@Composable
+private fun Island(p: Prefs) {
+    val ctx = LocalContext.current
+    var resumed by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumed++ }
+    SwitchRow(Icons.Outlined.Notifications, stringResource(R.string.island), stringResource(R.string.island_sub), p.island) { v -> save { it.copy(island = v) } }
+    if (p.island) {
+        val shows = listOf(R.string.is_time, R.string.is_rec, R.string.is_fps, R.string.is_size).map { ctx.getString(it) }
+        ChoiceRow(Icons.Outlined.Title, stringResource(R.string.island_show), shows, p.islandShow.coerceIn(0, 3)) { i -> save { it.copy(islandShow = i) } }
+        val allowed = remember(resumed) {
+            Build.VERSION.SDK_INT < 36 || runCatching { androidx.core.app.NotificationManagerCompat.from(ctx).canPostPromotedNotifications() }.getOrDefault(true)
+        }
+        if (Build.VERSION.SDK_INT >= 36 && !allowed) ItemRow(Icons.Outlined.Lock, stringResource(R.string.island_allow), stringResource(R.string.island_allow_sub), onClick = {
+            if (!openIntent(ctx, Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)))
+                openIntent(ctx, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+        })
+        if (Build.VERSION.SDK_INT < 36) Text(stringResource(R.string.island_old), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 72.dp, end = 20.dp, bottom = 8.dp))
+    }
+    SwitchRow(Icons.Outlined.CameraFront, stringResource(R.string.pill), stringResource(R.string.pill_sub), p.pill) { v ->
+        save { it.copy(pill = v) }
+        if (v && !Overlay.can(ctx)) openOverlaySettings(ctx)
+    }
+    if (p.pill) SwitchRow(Icons.Outlined.Speed, stringResource(R.string.pill_fps), null, p.pillFps) { v -> save { it.copy(pillFps = v) } }
+}
+
+/** Five app icons to tap; the launcher shows the chosen one. */
+@Composable
+private fun IconPicker(p: Prefs) {
+    val ctx = LocalContext.current
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.roundToPx() }
+    val icons = remember(px) { com.srrecorder.app.ui.AppIcon.mipmaps.indices.map { com.srrecorder.app.ui.AppIcon.bitmap(ctx, it, px)?.asImageBitmap() } }
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Box(Modifier.size(52.dp, 26.dp)) { Icon(Icons.Outlined.Apps, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) }
+            Column {
+                Text(stringResource(R.string.app_icon), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(com.srrecorder.app.ui.AppIcon.names[p.icon.coerceIn(0, 4)]) + " · " + stringResource(R.string.app_icon_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(start = 52.dp, top = 12.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            icons.forEachIndexed { i, img ->
+                val on = i == p.icon
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(60.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                        .border(if (on) 3.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                        .clickable {
+                            if (i != p.icon) { save { it.copy(icon = i) }; Toast.makeText(ctx, R.string.icon_changed, Toast.LENGTH_SHORT).show() }
+                        },
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) { img?.let { androidx.compose.foundation.Image(it, stringResource(com.srrecorder.app.ui.AppIcon.names[i]), Modifier.size(52.dp)) } }
+            }
+        }
+    }
 }
