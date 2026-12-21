@@ -42,8 +42,46 @@
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|keyboardHidden" />
 
-        <!-- One launcher entry per app icon; the settings switch which one is on. Classic, Neon and Mint are
-             earlier icons, kept so a phone that shows one never loses the app; they show a current icon. -->
+        <!-- One launcher entry per app icon; the settings switch which one is on.
+             Launchers such as Xiaomi's keep a picture per entry and do not redraw it when the app is updated,
+             so a new picture gets entries with new names. The Icon* entries below are earlier ones, kept off
+             so a phone that still shows one never loses the app; the app moves it to a current entry. -->
+        <activity-alias
+            android:name=".LauncherSrDark"
+            android:targetActivity=".ui.MainActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:icon="@mipmap/ic_launcher_2"
+            android:roundIcon="@mipmap/ic_launcher_round_2">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherSrLight"
+            android:targetActivity=".ui.MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_1"
+            android:roundIcon="@mipmap/ic_launcher_round_1">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherSrAdaptive"
+            android:targetActivity=".ui.MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_5"
+            android:roundIcon="@mipmap/ic_launcher_round_5">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".IconTonal"
             android:targetActivity=".ui.MainActivity"
@@ -60,7 +98,7 @@
             android:name=".IconAmoled"
             android:targetActivity=".ui.MainActivity"
             android:exported="true"
-            android:enabled="true"
+            android:enabled="false"
             android:icon="@mipmap/ic_launcher_2"
             android:roundIcon="@mipmap/ic_launcher_round_2">
             <intent-filter>

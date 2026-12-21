@@ -7,18 +7,19 @@ import com.srrecorder.app.R
 
 /**
  * The app's icons: each is a launcher entry, and only the chosen one is on.
- * Ids are kept from earlier versions: 1 tonal, 2 AMOLED, 5 adaptive (the wallpaper's colours).
+ * Ids are kept from earlier versions: 2 dark (the default), 1 light, 5 adaptive (the wallpaper's colours).
  * Earlier icons (0 classic, 3 neon, 4 mint) are read as the nearest current one.
  */
 object AppIcon {
     data class Choice(val id: Int, val alias: String, val name: Int, val mipmap: Int)
 
     val choices = listOf(
-        Choice(2, "IconAmoled", R.string.icon_amoled, R.mipmap.ic_launcher_2),
-        Choice(1, "IconTonal", R.string.icon_tonal, R.mipmap.ic_launcher_1),
-        Choice(5, "IconAdaptive", R.string.icon_adaptive, R.mipmap.ic_launcher_5),
+        Choice(2, "LauncherSrDark", R.string.icon_amoled, R.mipmap.ic_launcher_2),
+        Choice(1, "LauncherSrLight", R.string.icon_tonal, R.mipmap.ic_launcher_1),
+        Choice(5, "LauncherSrAdaptive", R.string.icon_adaptive, R.mipmap.ic_launcher_5),
     )
-    private val legacy = listOf("IconClassic", "IconNeon", "IconMint")
+    /** Entries of earlier versions: a launcher keeps their old picture, so they are always moved off. */
+    private val legacy = listOf("IconAmoled", "IconTonal", "IconAdaptive", "IconClassic", "IconNeon", "IconMint")
     private val all = choices.map { it.alias } + legacy
 
     fun normalize(id: Int): Int = when (id) {
@@ -43,7 +44,7 @@ object AppIcon {
         }
     }.isSuccess
 
-    /** The icon the launcher shows now (the manifest turns AMOLED on); -1 when an earlier icon is still on. */
+    /** The icon the launcher shows now (the manifest turns the dark one on); -1 when an earlier entry is still on. */
     fun current(ctx: Context): Int {
         val pm = ctx.packageManager
         fun on(a: String) = runCatching { pm.getComponentEnabledSetting(cn(ctx, a)) }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
