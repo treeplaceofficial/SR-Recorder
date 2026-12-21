@@ -133,6 +133,7 @@ import com.srrecorder.app.ui.TopBar
 import com.srrecorder.app.ui.openIntent
 import com.srrecorder.app.ui.openOverlaySettings
 import com.srrecorder.app.ui.plan
+import com.srrecorder.app.ui.fmtSize
 import com.srrecorder.app.ui.prefs
 import com.srrecorder.app.ui.save
 import java.io.File
@@ -254,14 +255,28 @@ private fun Main(go: (Int) -> Unit) {
     if (p.aspect == Quality.CUSTOM) ItemRow(Icons.Outlined.AspectRatio, stringResource(R.string.custom_size), "${p.customW}×${p.customH}", onClick = { sizeEdit = true })
     else {
         val screen = remember { com.srrecorder.app.ui.screenSize(ctx) }
-        val resNames = Quality.SHORT_SIDES.map { r ->
-            val (w, h) = Quality.size(p.copy(resolution = r), screen.w, screen.h)
-            val name = if (r == 0) ctx.getString(R.string.res_native) else RES_NAMES[r] ?: "${r}p"
-            "$name — ${w}×$h" + if (minOf(w, h) > minOf(screen.w, screen.h) + 2) " · " + ctx.getString(R.string.res_up) else ""
+        // The screen first, then smaller sizes, and sizes above the screen last under their own caption.
+        val res = remember(p, screen) {
+            val short = minOf(screen.w, screen.h)
+            val sized = Quality.SHORT_SIDES.map { r -> r to Quality.size(p.copy(resolution = r), screen.w, screen.h) }
+            val up = sized.filter { (r, wh) -> r != 0 && minOf(wh.first, wh.second) > short + 2 }.sortedBy { (r, _) -> r }
+            val down = sized.filter { it !in up }
+            val order = down + up
+            // How much a minute takes, when that differs between sizes (at a fixed bitrate it does not).
+            val perMin = order.map { (r, _) -> plan(ctx, p.copy(resolution = r)).bytesPerSecond * 60 }
+            val showSize = perMin.distinct().size > 1
+            val names = order.mapIndexed { i, (r, wh) ->
+                val name = if (r == 0) ctx.getString(R.string.res_native) else RES_NAMES[r] ?: "${r}p"
+                "$name — ${wh.first}×${wh.second}" + if (showSize) " · " + ctx.getString(R.string.per_min, fmtSize(ctx, perMin[i])) else ""
+            }
+            Triple(order.map { it.first }, names, if (up.isEmpty()) emptyMap() else mapOf(down.size to ctx.getString(R.string.res_up_header)))
         }
-        ChoiceRow(Icons.Outlined.AspectRatio, stringResource(R.string.resolution), resNames, Quality.SHORT_SIDES.indexOf(p.resolution).coerceAtLeast(0),
-            sub = resNames[Quality.SHORT_SIDES.indexOf(p.resolution).coerceAtLeast(0)] + if (plan.q.upscaled || minOf(plan.w, plan.h) > minOf(screen.w, screen.h) + 2) "\n" + ctx.getString(R.string.res_up_sub) else "") { i ->
-            own { it.copy(resolution = Quality.SHORT_SIDES[i]) }
+        val (resOrder, resNames, resHeaders) = res
+        val resNow = resOrder.indexOf(p.resolution).coerceAtLeast(0)
+        val upNow = plan.q.upscaled || minOf(plan.w, plan.h) > minOf(screen.w, screen.h) + 2
+        ChoiceRow(Icons.Outlined.AspectRatio, stringResource(R.string.resolution), resNames, resNow, headers = resHeaders,
+            sub = resNames[resNow].replace(" — ", " · ") + if (upNow) "\n" + ctx.getString(R.string.res_up_sub) else "") { i ->
+            own { it.copy(resolution = resOrder[i]) }
         }
     }
     if (p.aspect == 0) ChoiceRow(Icons.Outlined.ScreenRotation, stringResource(R.string.orientation), listOf(ctx.getString(R.string.or_auto), ctx.getString(R.string.or_portrait), ctx.getString(R.string.or_landscape)), p.orientation) { i ->

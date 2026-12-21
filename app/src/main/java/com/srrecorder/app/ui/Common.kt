@@ -159,30 +159,57 @@ fun SwitchRow(icon: ImageVector?, title: String, sub: String?, checked: Boolean,
 
 /** A row that opens a list to choose from. [title] may show the value, as the original does ("Bitrate (60 Mbps)"). */
 @Composable
-fun ChoiceRow(icon: ImageVector?, title: String, options: List<String>, selected: Int, enabled: Boolean = true, sub: String? = null, disabled: Set<Int> = emptySet(), onSelect: (Int) -> Unit) {
+fun ChoiceRow(icon: ImageVector?, title: String, options: List<String>, selected: Int, enabled: Boolean = true, sub: String? = null, disabled: Set<Int> = emptySet(), headers: Map<Int, String> = emptyMap(), onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     ItemRow(icon, title, sub ?: options.getOrNull(selected) ?: "—", enabled, onClick = { open = true })
-    if (open) ChoiceDialog(title, options, selected, disabled, onDismiss = { open = false }) { open = false; onSelect(it) }
+    if (open) ChoiceDialog(title, options, selected, disabled, headers, onDismiss = { open = false }) { open = false; onSelect(it) }
 }
 
+/**
+ * A compact list: one line per choice. "Name — detail" shows the name and, to the right in grey, the detail.
+ * [headers] puts a small caption before the choice with that index.
+ */
 @Composable
-fun ChoiceDialog(title: String, options: List<String>, selected: Int, disabled: Set<Int> = emptySet(), onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+fun ChoiceDialog(title: String, options: List<String>, selected: Int, disabled: Set<Int> = emptySet(), headers: Map<Int, String> = emptyMap(), onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEachIndexed { i, o ->
+                    headers[i]?.let { h ->
+                        Text(
+                            h, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 0.dp else 12.dp, bottom = 4.dp),
+                        )
+                    }
                     val on = i !in disabled
+                    val cut = o.indexOf(" — ")
+                    val name = if (cut > 0) o.substring(0, cut) else o
+                    val detail = if (cut > 0) o.substring(cut + 3) else null
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(if (i == selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
                             .selectable(i == selected, enabled = on, role = Role.RadioButton) { onSelect(i) }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                            .padding(vertical = 7.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = i == selected, onClick = null, enabled = on)
-                        Spacer(Modifier.width(14.dp))
-                        Text(o, style = MaterialTheme.typography.bodyLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+                        RadioButton(selected = i == selected, onClick = null, enabled = on, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                            modifier = if (detail == null) Modifier.weight(1f) else Modifier,
+                        )
+                        if (detail != null) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                detail, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                color = if (on) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
