@@ -205,7 +205,8 @@ private fun Root(fromOutside: Item?, consumed: () -> Unit) {
         save { it.copy(welcomed = true) }
         ProjectionActivity.start(ctx, CaptureService.MODE_RECORD)
     }
-    val record = {
+    var xiaomiTip by remember { mutableStateOf(false) }
+    val go = {
         val need = buildList {
             if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !p.welcomed) add(Manifest.permission.POST_NOTIFICATIONS)
             if (p.hasAudio && p.needsMic && ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && !p.welcomed) add(Manifest.permission.RECORD_AUDIO)
@@ -213,6 +214,20 @@ private fun Root(fromOutside: Item?, consumed: () -> Unit) {
         }
         if (need.isNotEmpty()) ask.launch(need.toTypedArray()) else ProjectionActivity.start(ctx, CaptureService.MODE_RECORD)
     }
+    // Before the first recording on Xiaomi: how to keep HyperOS from ending a long recording.
+    val record: () -> Unit = { if (Xiaomi.here && !p.tipXiaomi) { xiaomiTip = true } else go() }
+    if (xiaomiTip) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { xiaomiTip = false; save { it.copy(tipXiaomi = true) } },
+        title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_title)) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_text))
+                androidx.compose.material3.TextButton(onClick = { Xiaomi.autostart(ctx) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_autostart)) }
+                androidx.compose.material3.TextButton(onClick = { Xiaomi.battery(ctx) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_battery)) }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { xiaomiTip = false; save { it.copy(tipXiaomi = true) }; go() }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_go)) } },
+    )
 
     // Phones get the bottom bar of the original; tablets, foldables and landscape get a side rail.
     val wide = LocalConfiguration.current.screenWidthDp >= 600

@@ -308,7 +308,10 @@ class CaptureService : LifecycleService() {
                 }.also { sm.registerListener(it, acc, SensorManager.SENSOR_DELAY_GAME) }
             }
         }
-        limitJob = lifecycleScope.launch { watch() }
+        limitJob = lifecycleScope.launch {
+            // The watch only reports and protects: a failing system service must never end the recording.
+            try { watch() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { Crash.note(this@CaptureService, "watch", t) }
+        }
     }
 
     /**
@@ -319,6 +322,7 @@ class CaptureService : LifecycleService() {
         var lastFrames = 0L
         var lastNote = ""
         var warnedHot = false
+        var warnedQuiet = false
         var warnedMic = false
         val am = getSystemService(android.media.AudioManager::class.java)
         val pm = getSystemService(android.os.PowerManager::class.java)
@@ -339,7 +343,7 @@ class CaptureService : LifecycleService() {
             // Keep room for the end of the file: at 160 Mbit/s that is 20 MB a second.
             val perSec = ((e as? CodecEngine)?.bitrate ?: 16_000_000) / 8L
             if (free < maxOf(300L * 1024 * 1024, perSec * 30)) { toast(getString(R.string.low_space)); stopRecording(); break }
-            val heat = if (Build.VERSION.SDK_INT >= 29) pm.currentThermalStatus else 0
+            val heat = if (Build.VERSION.SDK_INT >= 29) runCatching { pm.currentThermalStatus }.getOrDefault(0) else 0
             val hot = heat >= android.os.PowerManager.THERMAL_STATUS_SEVERE
             if (hot && !warnedHot) {
                 warnedHot = true
@@ -350,6 +354,9 @@ class CaptureService : LifecycleService() {
                 } else toast(getString(R.string.hot))
             }
             if (heat >= android.os.PowerManager.THERMAL_STATUS_CRITICAL) { toast(getString(R.string.hot_stop)); stopRecording(); break }
+            // The phone's own sound has been silent for long: an app may forbid recording it. Said once.
+            val quiet = (e as? CodecEngine)?.innerSilentMs ?: -1L
+            if (quiet > 20_000 && !warnedQuiet) { warnedQuiet = true; toast(getString(R.string.inner_silent)) }
             var micBusy = false
             if (Build.VERSION.SDK_INT >= 29 && p.needsMic && e.hasAudio) {
                 val session = (e as? CodecEngine)?.micSession ?: 0
@@ -372,7 +379,7 @@ class CaptureService : LifecycleService() {
 
     private fun partDone(o: Storage.Out, ok: Boolean) {
         val good = ok && o.playable()
-        val uri = if (good) runCatching { o.commit() }.getOrNull() else { o.discard(); null }
+        val uri = if (good) runCatching { Storage.classic(this, p, o).commit() }.getOrNull() else { o.discard(); null }
         if (uri != null) main.post {
             Rec.set(null) { it.copy(parts = it.parts + 1, lastSaved = uri) }
             toast(getString(R.string.part_saved, Rec.state.value.parts))
@@ -498,7 +505,11 @@ class CaptureService : LifecycleService() {
                 if (o != null) {
                     val good = ok && o.playable()
                     if (ok && !good) Log.w(TAG, "the file does not open as a video: dropped")
-                    if (good) saved = runCatching { o.commit() }.getOrNull() else o.discard()
+                    if (good) {
+                        // The crash-safe journal becomes an ordinary MP4 that every app opens and seeks in.
+                        val f = Storage.classic(this@CaptureService, p, o) { part -> notify(savingNotification(part)) }
+                        saved = runCatching { f.commit() }.getOrNull()
+                    } else o.discard()
                 }
             }
             val error = when {
@@ -658,6 +669,21 @@ class CaptureService : LifecycleService() {
         b.addAction(R.drawable.ic_shot, getString(R.string.screenshot), act(ACTION_SHOT, 4))
         b.addAction(R.drawable.ic_stop, getString(R.string.stop), act(ACTION_STOP, 1))
         return b.build()
+    }
+
+    private var savingShown = -1
+
+    private fun savingNotification(part: Float): Notification {
+        val pct = (part * 100).toInt().coerceIn(0, 100)
+        savingShown = pct
+        return NotificationCompat.Builder(this, App.CH_REC)
+            .setSmallIcon(R.drawable.ic_stat_rec)
+            .setContentTitle(getString(R.string.saving_title))
+            .setContentText(getString(R.string.saving_text, pct))
+            .setProgress(100, pct, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
     }
 
     private fun notify(n: Notification) {

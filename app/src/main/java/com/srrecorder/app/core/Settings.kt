@@ -35,6 +35,10 @@ data class Prefs(
     val stereo: Boolean = true,
     val audioBitrate: Int = 320,
     val micBoost: Int = 100,          // % of the microphone when mixed with the inner sound
+    val innerVolume: Int = 100,       // % of the phone's own sound
+    val micClean: Boolean = false,    // the phone's noise suppression on the microphone
+    val cfr: Boolean = false,
+    val tipXiaomi: Boolean = false,   // the HyperOS background tip was shown         // constant frame rate: a still screen still gets every frame
     // control
     val countdown: Int = 3,
     val bubble: Boolean = false,      // the magic button shows while recording (and so is in the video)
@@ -144,6 +148,10 @@ class Settings(private val context: Context, scope: CoroutineScope) {
         val stereo = booleanPreferencesKey("stereo")
         val audioBitrate = intPreferencesKey("audio_bitrate")
         val micBoost = intPreferencesKey("mic_boost")
+        val innerVolume = intPreferencesKey("inner_volume")
+        val micClean = booleanPreferencesKey("mic_clean")
+        val cfr = booleanPreferencesKey("cfr")
+        val tipXiaomi = booleanPreferencesKey("tip_xiaomi")
         val countdown = intPreferencesKey("countdown")
         val bubble = booleanPreferencesKey("bubble")
         val quickBubble = booleanPreferencesKey("quick_bubble")
@@ -231,6 +239,7 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             stereo = p[K.stereo] ?: d.stereo,
             audioBitrate = p[K.audioBitrate] ?: d.audioBitrate,
             micBoost = p[K.micBoost] ?: d.micBoost,
+            innerVolume = p[K.innerVolume] ?: d.innerVolume, micClean = p[K.micClean] ?: d.micClean, cfr = p[K.cfr] ?: d.cfr, tipXiaomi = p[K.tipXiaomi] ?: d.tipXiaomi,
             countdown = p[K.countdown] ?: d.countdown,
             bubble = p[K.bubble] ?: d.bubble,
             quickBubble = p[K.quickBubble] ?: d.quickBubble,
@@ -305,6 +314,7 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             p[K.orientation] = n.orientation; p[K.engine] = n.engine; p[K.wholeScreen] = n.wholeScreen
             p[K.audio] = n.audio; p[K.sampleRate] = n.sampleRate; p[K.stereo] = n.stereo
             p[K.audioBitrate] = n.audioBitrate; p[K.micBoost] = n.micBoost
+            p[K.innerVolume] = n.innerVolume; p[K.micClean] = n.micClean; p[K.cfr] = n.cfr; p[K.tipXiaomi] = n.tipXiaomi
             p[K.countdown] = n.countdown; p[K.bubble] = n.bubble; p[K.quickBubble] = n.quickBubble
             p[K.shakeStop] = n.shakeStop; p[K.screenOff] = n.screenOff; p[K.maxMinutes] = n.maxMinutes
             p[K.cam] = n.cam; p[K.camFront] = n.camFront; p[K.camRound] = n.camRound; p[K.camSize] = n.camSize

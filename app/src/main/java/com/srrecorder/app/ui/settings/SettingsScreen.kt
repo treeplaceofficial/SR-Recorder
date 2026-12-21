@@ -298,6 +298,7 @@ private fun Main(go: (Int) -> Unit) {
         else -> ctx.getString(R.string.fps_sub_ok)
     }
     ChoiceRow(Icons.Outlined.Speed, stringResource(R.string.fps_t2, if (p.fps == 0) plan.fps else p.fps), fpsNames, FPS.indexOf(p.fps).coerceAtLeast(0), sub = fpsSub) { i -> own { it.copy(fps = FPS[i]) } }
+    SwitchRow(Icons.Outlined.Timer, stringResource(R.string.cfr), stringResource(R.string.cfr_sub), p.cfr) { v -> save { it.copy(cfr = v) } }
     val maxBr = plan.caps?.maxBitrate ?: Int.MAX_VALUE
     val mb = { bps: Long -> String.format(Locale.US, if (bps < 10_000_000) "%.1f" else "%.0f", bps / 1e6) }
     val brNames = BITRATE.map { k ->
@@ -357,6 +358,8 @@ private fun Main(go: (Int) -> Unit) {
     if (p.needsMic) SwitchRow(Icons.Outlined.MicExternalOn, stringResource(R.string.raw), stringResource(if (raw) R.string.raw_sub else R.string.raw_no), p.micRaw && raw, enabled = raw) { v -> save { it.copy(micRaw = v) } }
     if (p.audio == Prefs.AUDIO_BOTH) SwitchRow(Icons.Outlined.CallSplit, stringResource(R.string.split), stringResource(R.string.split_sub), p.split) { v -> save { it.copy(split = v) } }
     if (p.needsMic) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.mic_volume), p.micBoost.toFloat(), 25f..300f, 10, { "${it.toInt()}%" }) { v -> save { it.copy(micBoost = v.toInt()) } }
+    if (p.needsInner && Build.VERSION.SDK_INT >= 29) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.inner_volume), p.innerVolume.toFloat(), 0f..200f, 7, { "${it.toInt()}%" }) { v -> save { it.copy(innerVolume = v.toInt()) } }
+    if (p.needsMic && remember { android.media.audiofx.NoiseSuppressor.isAvailable() }) SwitchRow(Icons.Outlined.Mic, stringResource(R.string.mic_clean), stringResource(R.string.mic_clean_sub), p.micClean) { v -> save { it.copy(micClean = v) } }
     val acNames = listOf(ctx.getString(R.string.ac_lc), ctx.getString(R.string.ac_he))
     ChoiceRow(Icons.Outlined.AudioFile, stringResource(R.string.audio_codec), acNames, p.audioCodec.coerceIn(0, 1), enabled = p.hasAudio) { i -> save { it.copy(audioCodec = i) } }
     val abrNow = if (p.audioCodec == 1) p.audioBitrate.coerceIn(32, 128) else p.audioBitrate

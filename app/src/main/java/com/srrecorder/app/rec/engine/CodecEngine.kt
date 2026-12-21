@@ -50,6 +50,8 @@ class CodecEngine(
     override val surface: Surface get() = input
     override val hasAudio get() = audio != null
     val micSession get() = audio?.micSession ?: 0
+    /** Milliseconds the phone's own sound has been silent; -1 when it is not recorded. */
+    val innerSilentMs get() = audio?.let { if (prefs.needsInner) it.innerSilentMs else -1L } ?: -1L
     /** Bytes written into the current file (for the size limit). */
     val fileBytes get() = mux.m.bytes
 
@@ -102,13 +104,13 @@ class CodecEngine(
         }
         codec.setCallback(cb, handler)
         try {
-            codec.configure(Encoders.videoFormat(pick), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.configure(Encoders.videoFormat(pick).also(::steady), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         } catch (e: Exception) {
             // Some encoders list a profile or mode they then refuse: the plain format always works.
             Log.w(tag, "configure with profile ${pick.profile} mode ${pick.mode} failed, trying the plain format", e)
             codec.reset()
             codec.setCallback(cb, handler)
-            codec.configure(Encoders.plainFormat(pick).apply { setInteger(MediaFormat.KEY_BITRATE_MODE, android.media.MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR) }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.configure(Encoders.plainFormat(pick).apply { setInteger(MediaFormat.KEY_BITRATE_MODE, android.media.MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR) }.also(::steady), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         }
         input = codec.createInputSurface()
         codec.start()
@@ -144,6 +146,14 @@ class CodecEngine(
     override fun key() {
         needKey = true
         runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
+    }
+
+    /**
+     * Constant frame rate: when the screen stands still, the last frame is repeated at the frame rate,
+     * so editors and sites that dislike a changing rate get an even one.
+     */
+    private fun steady(f: MediaFormat) {
+        if (prefs.cfr) f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 1_000_000L / pick.fps.coerceAtLeast(1))
     }
 
     /** The bitrate now asked of the encoder; it can change while recording (heat). */

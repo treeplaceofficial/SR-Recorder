@@ -57,6 +57,10 @@ class AudioCapture(
         private set
     var note = NOTE_NONE
         private set
+    /** How long the phone's own sound has been fully silent (an app may forbid recording it). */
+    @Volatile var innerSilentMs = 0L
+        private set
+    private var suppressor: android.media.audiofx.NoiseSuppressor? = null
 
     /** How many sound tracks the file gets. */
     val tracks get() = (if (enc != null) 1 else 0) + (if (enc2 != null) 1 else 0)
@@ -126,6 +130,7 @@ class AudioCapture(
         val fifo = ShortArray(rate * channels) // up to a second of inner sound waiting to be mixed
         var fifoLen = 0
         val micGain = p.micBoost / 100f
+        val innerGain = p.innerVolume / 100f
         var anchor = -1L
         var since = 0L
         var framesRead = 0L
@@ -155,11 +160,15 @@ class AudioCapture(
                         System.arraycopy(fifo, take, fifo, 0, fifoLen - take)
                         fifoLen -= take
                         withInner = true
+                        silence(b, got)
+                        Mix.gain(b, got, innerGain)
                         if (e2 == null) Mix.into(a, b, got, 1f)
                     }
                 } else if (i != null) {
                     got = i.read(a, 0, n)
                     if (got <= 0) { if (got < 0) broken(got, false); continue }
+                    silence(a, got)
+                    Mix.gain(a, got, innerGain)
                 } else break
                 val count = got / channels
                 if (restarted) { restarted = false; framesRead = 0; anchor = -1 }
@@ -193,6 +202,12 @@ class AudioCapture(
             mux.m.abandon(Mux.AUDIO)
             mux.m.abandon(Mux.AUDIO2)
         }
+    }
+
+    private fun silence(pcm: ShortArray, n: Int) {
+        var loud = false
+        for (k in 0 until n) if (pcm[k].toInt() != 0) { loud = true; break }
+        innerSilentMs = if (loud) 0 else innerSilentMs + n / channels * 1000L / rate
     }
 
     private fun end(e: MediaCodec, info: MediaCodec.BufferInfo, kind: Int) {
@@ -231,7 +246,13 @@ class AudioCapture(
                 AudioRecord.Builder().setAudioSource(src).setAudioFormat(format()).setBufferSizeInBytes(bufSize()).build()
                     .takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: error("mic not initialized")
             }.onFailure { Log.w(TAG, "mic $src", it) }.getOrNull()
-            if (r != null) return r
+            if (r != null) {
+                // The phone's own noise suppression, when asked for and when the phone has it.
+                if (p.micClean && android.media.audiofx.NoiseSuppressor.isAvailable()) {
+                    suppressor = runCatching { android.media.audiofx.NoiseSuppressor.create(r.audioSessionId)?.apply { enabled = true } }.getOrNull()
+                }
+                return r
+            }
         }
         return null
     }
@@ -305,6 +326,7 @@ class AudioCapture(
     }
 
     private fun releaseRecords() {
+        runCatching { suppressor?.release() }; suppressor = null
         runCatching { mic?.stop() }; runCatching { mic?.release() }; mic = null
         runCatching { inner?.stop() }; runCatching { inner?.release() }; inner = null
     }

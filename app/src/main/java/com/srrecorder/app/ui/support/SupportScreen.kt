@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
@@ -120,7 +121,10 @@ fun SupportScreen() {
             ItemRow(Icons.Outlined.Mic, stringResource(R.string.p_mic), if (has(Manifest.permission.RECORD_AUDIO)) yes else no, onClick = { perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) })
             ItemRow(Icons.Outlined.PhotoCamera, stringResource(R.string.p_cam), if (has(Manifest.permission.CAMERA)) yes else no, onClick = { perms.launch(arrayOf(Manifest.permission.CAMERA)) })
             ItemRow(Icons.Outlined.Layers, stringResource(R.string.p_overlay), if (Overlay.can(ctx)) yes else no, onClick = { openOverlaySettings(ctx) })
-            ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.p_battery), stringResource(R.string.p_battery_hint), onClick = {
+            if (com.srrecorder.app.ui.Xiaomi.here) {
+                ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.xiaomi_autostart), stringResource(R.string.xiaomi_autostart_sub), onClick = { com.srrecorder.app.ui.Xiaomi.autostart(ctx) })
+                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.xiaomi_battery), stringResource(R.string.xiaomi_battery_sub), onClick = { com.srrecorder.app.ui.Xiaomi.battery(ctx) })
+            } else ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.p_battery), stringResource(R.string.p_battery_hint), onClick = {
                 openIntent(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
             })
 

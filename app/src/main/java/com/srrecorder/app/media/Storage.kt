@@ -54,13 +54,28 @@ object Storage {
     /** A file being written. [commit] makes it visible, [discard] takes it away. */
     class Out internal constructor(
         private val ctx: Context,
-        val uri: Uri,
+        uri: Uri,
         val pfd: ParcelFileDescriptor,
-        private val where: Item.Where,
-        private val file: File?,
-        private val mime: String,
+        internal val where: Item.Where,
+        file: File?,
+        internal val mime: String,
+        val name: String,
     ) {
         private var done = false
+        var uri: Uri = uri
+            private set
+        private var file: File? = file
+
+        /** Gives the file the name it should have (it was written under a temporary one). */
+        internal fun rename(to: String) {
+            runCatching {
+                when (where) {
+                    Item.Where.STORE -> ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, to) }, null, null)
+                    Item.Where.TREE -> DocumentsContract.renameDocument(ctx.contentResolver, uri, to)?.let { uri = it }
+                    Item.Where.FILE -> file?.let { f -> val n = File(f.parentFile, to); if (f.renameTo(n)) { file = n; uri = Uri.fromFile(n) } }
+                }
+            }.onFailure { android.util.Log.w("Storage", "rename", it) }
+        }
 
         fun commit(): Uri {
             if (done) return uri
@@ -136,6 +151,49 @@ object Storage {
         return newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES, "${stem}_${tag}_$stamp.mp4")
     }
 
+    /**
+     * Turns a finished crash-safe recording into an ordinary MP4 (same picture and sound, copied).
+     * Returns the file to keep: the new one, or [src] itself when there is nothing to do, too little
+     * room, or the copy failed (the crash-safe file plays too).
+     */
+    fun classic(ctx: Context, p: Prefs, src: Out, progress: (Float) -> Unit = {}): Out {
+        if (!src.mime.startsWith("video") || !Remux.fragmented(src.pfd.fileDescriptor)) return src
+        val size = runCatching { src.pfd.statSize }.getOrDefault(0L)
+        if (size <= 0 || free().let { it in 1 until size + 300L * 1024 * 1024 }) return src
+        val stem = src.name.substringBeforeLast('.')
+        val tmp = runCatching { newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES, "${stem}_sr.mp4") }.getOrNull() ?: return src
+        val ok = Remux.copy(src.pfd.fileDescriptor, tmp.pfd.fileDescriptor, progress) && tmp.playable()
+        if (!ok) { tmp.discard(); return src }
+        src.discard()
+        tmp.rename(src.name)
+        return tmp
+    }
+
+    /** [classic] for a recording found in the media store after a sudden stop. Returns the new item, still pending. */
+    private fun classicStore(ctx: Context, coll: Uri, uri: Uri): Uri? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val (name, path) = ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)?.use {
+            if (it.moveToFirst()) (it.getString(0) ?: return null) to (it.getString(1) ?: return null) else return null
+        } ?: return null
+        val src = ctx.contentResolver.openFileDescriptor(uri, "r") ?: return null
+        src.use {
+            if (!Remux.fragmented(it.fileDescriptor)) return null
+            if (free().let { f -> f in 1 until it.statSize + 300L * 1024 * 1024 }) return null
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name.substringBeforeLast('.') + "_sr.mp4")
+                put(MediaStore.MediaColumns.MIME_TYPE, VIDEO)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, path)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val dst = ctx.contentResolver.insert(coll, values) ?: return null
+            val ok = runCatching { ctx.contentResolver.openFileDescriptor(dst, "rw")?.use { d -> Remux.copy(it.fileDescriptor, d.fileDescriptor) } ?: false }.getOrDefault(false)
+            if (!ok) { runCatching { ctx.contentResolver.delete(dst, null, null) }; return null }
+            runCatching { ctx.contentResolver.delete(uri, null, null) }
+            runCatching { ctx.contentResolver.update(dst, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null) }
+            return dst
+        }
+    }
+
     /** Free bytes where recordings go, for the estimate of how long one can record. */
     fun free(): Long {
         val shared = runCatching { android.os.StatFs(Environment.getExternalStorageDirectory().path).availableBytes }.getOrDefault(0L)
@@ -151,7 +209,7 @@ object Storage {
                 val tree = DocumentFile.fromTreeUri(ctx, Uri.parse(p.folder))!!
                 val f = tree.createFile(mime, name.substringBeforeLast('.'))!!
                 val pfd = ctx.contentResolver.openFileDescriptor(f.uri, "rw")!!
-                return Out(ctx, f.uri, pfd, Item.Where.TREE, null, mime)
+                return Out(ctx, f.uri, pfd, Item.Where.TREE, null, mime, name)
             }
         }
         if (Build.VERSION.SDK_INT >= 29) {
@@ -170,13 +228,13 @@ object Storage {
                 runCatching { ctx.contentResolver.delete(uri, null, null) }
                 throw e
             }
-            return Out(ctx, uri, pfd, Item.Where.STORE, null, mime)
+            return Out(ctx, uri, pfd, Item.Where.STORE, null, mime, name)
         }
         val folder = legacyDir(ctx, dir)
         folder.mkdirs()
         val file = File(folder, name)
         val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE)
-        return Out(ctx, Uri.fromFile(file), pfd, Item.Where.FILE, file, mime)
+        return Out(ctx, Uri.fromFile(file), pfd, Item.Where.FILE, file, mime, name)
     }
 
     private fun canWriteShared(ctx: Context) =
@@ -256,7 +314,9 @@ object Storage {
                         runCatching { ctx.contentResolver.openFileDescriptor(uri, "rw")?.use { fd ->
                             com.srrecorder.app.rec.engine.Mp4Duration.patch(fd.fileDescriptor, com.srrecorder.app.rec.engine.Mp4Duration.measure(fd.fileDescriptor) + 33_000)
                         } }
-                        runCatching { ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
+                        // Then into an ordinary MP4, as a recording that ended well would be.
+                        val keep = runCatching { classicStore(ctx, coll, uri) }.getOrNull() ?: uri
+                        runCatching { ctx.contentResolver.update(keep, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
                             .onSuccess { saved++ }
                     } else runCatching { ctx.contentResolver.delete(uri, null, null) }
                 }
