@@ -306,7 +306,7 @@
     <string name="privacy_text">SR Recorder is completely free: no ads, purchases or subscriptions. It collects no analytics and never goes online — the app has no internet permission. Recordings and screenshots stay on the phone. The microphone and camera work only while recording, when you turned them on, and a notification always shows it. SR Recorder does not get around protected videos or apps that forbid recording — they show black.</string>
     <string name="no_errors">No errors so far</string>
     <string name="reset_sub">Recordings stay</string>
-    <string name="change_log_text">1.3.0\n• "Maximum" is really the maximum: the encoder’s whole bitrate (Xiaomi 15: 160 Mbit/s H.265, 220 H.264), the screen’s highest rate and resolution\n• Phone check: an encoder test finds the frame rate the phone really holds\n• Island: time, REC, FPS or file size by the clock and in the Xiaomi island, Fluid Cloud, Now Bar\n• A pill around the front camera in any screen position\n• Crash protection: if the phone switches off the recording is kept almost whole, and recovered by itself\n• When very hot the bitrate is lowered instead of the recording breaking; on overheating it is saved\n• The encoder runs in real time at the full rate\n• Five app icons to choose from\n• The summary on the Videos tab is part of the top bar\n\n1.2.0 — SR Recorder\n• New name, picture formats, resolutions to 4K, bitrate to 200 Mbit/s, VBR/CBR/CQ, HE-AAC, watermark in the video, tablets, Android 17\n\n1.1.0\n• The classic recorder look, quality profiles, real FPS, joining\n\n1.0.0\n• First version</string>
+    <string name="change_log_text">1.3.1\n• The camera pill is gone: the recording status is in the island\n\n1.3.0\n• "Maximum" is really the maximum: the encoder’s whole bitrate (Xiaomi 15: 160 Mbit/s H.265, 220 H.264), the screen’s highest rate and resolution\n• Phone check: an encoder test finds the frame rate the phone really holds\n• Island: time, REC, FPS or file size by the clock and in the Xiaomi island, Fluid Cloud, Now Bar\n• Crash protection: if the phone switches off the recording is kept almost whole, and recovered by itself\n• When very hot the bitrate is lowered instead of the recording breaking; on overheating it is saved\n• The encoder runs in real time at the full rate\n• Five app icons to choose from\n• The summary on the Videos tab is part of the top bar\n\n1.2.0 — SR Recorder\n• New name, picture formats, resolutions to 4K, bitrate to 200 Mbit/s, VBR/CBR/CQ, HE-AAC, watermark in the video, tablets, Android 17\n\n1.1.0\n• The classic recorder look, quality profiles, real FPS, joining\n\n1.0.0\n• First version</string>
     <string name="fps_screen">%1$d FPS — above the screen\'s %2$d Hz</string>
     <string name="fps_sub_screen">The screen refreshes up to %1$d Hz, so there are no more than %1$d new frames a second. The real FPS shows while recording</string>
     <string name="kbps">%1$d kbit/s</string>
@@ -403,9 +403,6 @@
     <string name="island_allow">Allow showing in the island</string>
     <string name="island_allow_sub">It is off in the notification settings now</string>
     <string name="island_old">The island for apps exists since Android 16. Here the recording shows in a normal notification.</string>
-    <string name="pill">Pill around the camera</string>
-    <string name="pill_sub">A black pill around the front camera: a red dot and the time, in any screen position. It is in the video</string>
-    <string name="pill_fps">Show FPS in the pill</string>
     <string name="app_icon">App icon</string>
     <string name="app_icon_sub">tap to change</string>
     <string name="icon_classic">Classic</string>

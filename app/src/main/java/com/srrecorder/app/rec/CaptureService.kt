@@ -45,7 +45,6 @@ import com.srrecorder.app.core.Prefs
 import com.srrecorder.app.media.Shots
 import com.srrecorder.app.media.Storage
 import com.srrecorder.app.overlay.Bubble
-import com.srrecorder.app.overlay.Pill
 import com.srrecorder.app.overlay.Countdown
 import com.srrecorder.app.overlay.DrawLayer
 import com.srrecorder.app.overlay.FaceCam
@@ -114,7 +113,6 @@ class CaptureService : LifecycleService() {
     private var countdown: Countdown? = null
     /** Draws the screen into the encoder when the shape differs or a watermark is on. */
     private var comp: Compositor? = null
-    private var pill: Pill? = null
     /** What the virtual display draws into while recording: the compositor or the encoder itself. */
     private var recSurface: android.view.Surface? = null
     private var screenReceiver: BroadcastReceiver? = null
@@ -284,7 +282,6 @@ class CaptureService : LifecycleService() {
         if (Overlay.can(this)) {
             val oc = Overlay.context(this)
             if (p.bubble) bubble = Bubble.recording(oc, p, this).also { it.show() }
-            if (p.pill) pill = Pill(oc, p).also { it.show() }
             if (p.cam) toggleCam()
         }
         if (p.screenOff != 0) {
@@ -520,7 +517,6 @@ class CaptureService : LifecycleService() {
     private fun removeExtras() {
         countdown?.hide(); countdown = null
         bubble?.hide(); bubble = null
-        pill?.hide(); pill = null
         draw?.hide(); draw = null
         cam?.hide(); cam = null
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }; screenReceiver = null

@@ -611,7 +611,7 @@ private fun TestRow(p: Prefs, plan: com.srrecorder.app.ui.Plan) {
     }
 }
 
-/** The recording in the status bar chip and the island, and the optional pill around the camera. */
+/** The recording in the status bar chip and the island. */
 @Composable
 private fun Island(p: Prefs) {
     val ctx = LocalContext.current
@@ -630,11 +630,6 @@ private fun Island(p: Prefs) {
         })
         if (Build.VERSION.SDK_INT < 36) Text(stringResource(R.string.island_old), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 72.dp, end = 20.dp, bottom = 8.dp))
     }
-    SwitchRow(Icons.Outlined.CameraFront, stringResource(R.string.pill), stringResource(R.string.pill_sub), p.pill) { v ->
-        save { it.copy(pill = v) }
-        if (v && !Overlay.can(ctx)) openOverlaySettings(ctx)
-    }
-    if (p.pill) SwitchRow(Icons.Outlined.Speed, stringResource(R.string.pill_fps), null, p.pillFps) { v -> save { it.copy(pillFps = v) } }
 }
 
 /** Five app icons to tap; the launcher shows the chosen one. */
