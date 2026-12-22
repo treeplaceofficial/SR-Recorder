@@ -132,7 +132,7 @@ data class Prefs(
     val phoneRuns: String = "",  // what it found (Verified)
     val askedTest: String = "",  // the system on which the phone check was offered
     val killed: Int = 0,  // a recording was cut off last time: Android's reason + 100, 0 = nothing to say
-    // 1.2: TZ 3.1
+    // Heat, microphone, the button in landscape, the list of videos
     val heatSave: Boolean = true,     // lower the bitrate step by step before the phone overheats
     val micDevice: String = "",       // microphone: "" automatic, else "type:address" of the input
     val bubbleXL: Float = 1f,         // the floating button's place in landscape

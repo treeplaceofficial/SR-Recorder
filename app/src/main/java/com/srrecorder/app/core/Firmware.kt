@@ -5,7 +5,7 @@ package com.srrecorder.app.core
  * which screens to try. All of it is in [TABLE]: a new one is a new entry there. The settings of the app are the same
  * everywhere, only hints and buttons depend on this. Free of Android, so it is tested on made-up signs.
  *
- * The names are those of the English menus (docs/TZ-SR-Recorder.md, appendix A): names in other languages
+ * The names are those of the English menus: names in other languages
  * are not known for sure, so the hints give the word to search for in the phone's settings.
  */
 object Firmware {

@@ -440,7 +440,7 @@
     <string name="rp_copied">Отчёт скопирован</string>
     <string name="rp_settings">НАСТРОЙКИ ЗАПИСИ</string>
     <string name="rp_events">СОБЫТИЯ ЗАПИСИ</string>
-    <string name="rp_none">Неизвестны: файл записан до версии 1.1.3 или другим приложением</string>
+    <string name="rp_none">Неизвестны: файл записан другим приложением или отчёта о нём уже нет</string>
     <string name="rp_made">Записано: SR Recorder %1$s, Android %2$s</string>
     <string name="rp_encoder">Кодер</string>
     <string name="rp_screen">Экран</string>
