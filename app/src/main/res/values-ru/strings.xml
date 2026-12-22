@@ -24,7 +24,6 @@
     <string name="back">Назад</string>
     <string name="allow">Разрешить</string>
     <string name="off">Выкл.</string>
-    <string name="auto">Авто</string>
     <string name="trim">Обрезать</string>
     <string name="undo">Отменить</string>
     <string name="clear">Очистить</string>
@@ -271,7 +270,6 @@
     <string name="trim_tab">Обрезка</string>
     <string name="video_trimmer">Обрезка видео</string>
     <string name="add_video">Добавить видео</string>
-    <string name="join">Склеить</string>
     <string name="trim_tab_hint">Обрезка и склейка без перекодирования: быстро и без потери качества. Видео из галереи сохраняется копией — оригинал не меняется.</string>
     <string name="my_recordings">Мои записи</string>
     <string name="join_pick">Выбрано: %1$d</string>
@@ -285,7 +283,6 @@
     <string name="app_title">SR Recorder — запись экрана</string>
     <string name="version_n">Версия %1$s</string>
     <string name="share_app">Поделиться этим приложением</string>
-    <string name="share_app_sub">Отправить установочный файл APK</string>
     <string name="err_share_app">Не удалось подготовить файл</string>
     <string name="privacy">Конфиденциальность</string>
     <string name="privacy_sub">Бесплатно, без рекламы, аналитики и интернета</string>

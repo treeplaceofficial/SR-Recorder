@@ -25,7 +25,6 @@
     <string name="back">Back</string>
     <string name="allow">Allow</string>
     <string name="off">Off</string>
-    <string name="auto">Auto</string>
     <string name="trim">Trim</string>
     <string name="undo">Undo</string>
     <string name="clear">Clear</string>
@@ -272,7 +271,6 @@
     <string name="trim_tab">Trim</string>
     <string name="video_trimmer">Video trimmer</string>
     <string name="add_video">Add video</string>
-    <string name="join">Join</string>
     <string name="trim_tab_hint">Trimming and joining without re-encoding: fast and lossless. A video from the gallery is saved as a copy — the original stays as it is.</string>
     <string name="my_recordings">My recordings</string>
     <string name="join_pick">Selected: %1$d</string>
@@ -286,7 +284,6 @@
     <string name="app_title">SR Recorder — screen recorder</string>
     <string name="version_n">Version %1$s</string>
     <string name="share_app">Share this app</string>
-    <string name="share_app_sub">Send the APK install file</string>
     <string name="err_share_app">Could not prepare the file</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_sub">Free, no ads, analytics or internet</string>
