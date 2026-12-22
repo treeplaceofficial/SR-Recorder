@@ -189,6 +189,12 @@ class CaptureService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        // A button of an old notification, after the recording's process has gone: there is nothing to act on.
+        if (intent?.action != ACTION_START && !::log.isInitialized) {
+            runCatching { getSystemService(NotificationManager::class.java).cancel(NID_FROZEN) }
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_START -> start(intent)
             ACTION_PAUSE -> pause()
