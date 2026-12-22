@@ -6,8 +6,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The signing key lives outside the repository (signing.properties and *.jks are ignored by git).
-val signing = Properties().apply { rootProject.file("signing.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+// The signing key lives outside the repository: keystore.properties (ignored by git) or environment variables
+// SR_KEYSTORE, SR_KEYSTORE_PASSWORD, SR_KEY_ALIAS, SR_KEY_PASSWORD. Without them the release build is left unsigned.
+val keyProps = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+fun key(prop: String, env: String): String? = keyProps.getProperty(prop) ?: System.getenv(env)
+val keyFile = key("storeFile", "SR_KEYSTORE")
+val signed = keyFile != null && key("storePassword", "SR_KEYSTORE_PASSWORD") != null
 
 android {
     namespace = "com.srrecorder.app"
@@ -22,11 +26,14 @@ android {
     androidResources { localeFilters += listOf("en", "ru"); generateLocaleConfig = true }
     signingConfigs {
         create("release") {
-            if (signing.isNotEmpty()) {
-                storeFile = rootProject.file(signing.getProperty("storeFile"))
-                storePassword = signing.getProperty("storePassword")
-                keyAlias = signing.getProperty("keyAlias")
-                keyPassword = signing.getProperty("keyPassword")
+            if (signed) {
+                storeFile = rootProject.file(keyFile!!)
+                storePassword = key("storePassword", "SR_KEYSTORE_PASSWORD")
+                keyAlias = key("keyAlias", "SR_KEY_ALIAS")
+                keyPassword = key("keyPassword", "SR_KEY_PASSWORD")
+                // v2 and v3 together: v3 lets the key be rotated later without reinstalling (Android 9 and newer).
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
@@ -35,7 +42,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (signing.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
+            if (signed) signingConfig = signingConfigs.getByName("release")
         }
         debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
     }

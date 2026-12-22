@@ -1,6 +1,24 @@
-.gradle/
-build/
-app/build/
-local.properties
-signing.properties
+# Signing: the key and its passwords never go into the repository.
 *.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+signing.properties
+local.properties
+
+# Build output and caches
+.gradle/
+.kotlin/
+build/
+*/build/
+captures/
+*.apk
+*.aab
+*.idsig
+
+# IDE
+.idea/
+*.iml
+.DS_Store
