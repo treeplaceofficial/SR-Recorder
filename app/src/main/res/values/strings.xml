@@ -439,7 +439,7 @@
     <string name="rp_copied">The report is copied</string>
     <string name="rp_settings">RECORDING SETTINGS</string>
     <string name="rp_events">WHAT HAPPENED</string>
-    <string name="rp_none">Unknown: the file was made before version 1.1.3 or by another app</string>
+    <string name="rp_none">Unknown: the file was made by another app or its report is gone</string>
     <string name="rp_made">Made with SR Recorder %1$s, Android %2$s</string>
     <string name="rp_encoder">Encoder</string>
     <string name="rp_screen">Screen</string>

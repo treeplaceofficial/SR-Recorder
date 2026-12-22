@@ -81,31 +81,37 @@
 
 Захват экрана Android спрашивает отдельно, своим окном.
 
-## Как собрать
+## Конфиденциальность
 
-Нужны JDK 17 или новее и Android SDK 37.
+- Записи остаются на телефоне. Разрешения на интернет у приложения нет.
+- Рекламы, аналитики и учётных записей нет.
+- Отчёт о сбое уходит, только если отправить его самому. Текст виден до отправки, видео и звука в нём нет.
+
+## Что лежит в репозитории
+
+| Файл или папка | Что это |
+|---|---|
+| [Releases](../../releases/latest) | Готовое приложение (APK) для установки |
+| [CHANGELOG.md](CHANGELOG.md) | Что есть в каждой версии |
+| [app](app) | Исходный код приложения |
+| [docs/img](docs/img) | Значок и снимки экрана для этой страницы |
+| [LICENSE](LICENSE) | Лицензия MIT |
+| `gradle`, `gradlew`, `*.gradle.kts` | Файлы для сборки |
+
+<details>
+<summary><b>Для разработчиков: сборка и устройство кода</b></summary>
+
+Kotlin и Jetpack Compose. Нужны JDK 17 или новее и Android SDK 37.
 
 ```
 ./gradlew testDebugUnitTest   # тесты
 ./gradlew assembleDebug       # отладочная сборка, ставится рядом с обычной
-./gradlew assembleRelease     # выпуск: app/build/outputs/apk/release/
+./gradlew assembleRelease     # выпуск, без своего ключа получается неподписанным
 ```
 
-Ключа подписи в репозитории нет, и класть его сюда нельзя. Сборка берёт его из файла `keystore.properties` в корне проекта (он в `.gitignore`):
+Свой ключ подписи задаётся в файле `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Этот файл и сам ключ в репозиторий не добавляются.
 
-```
-storeFile=/путь/к/ключу.jks
-storePassword=...
-keyAlias=...
-keyPassword=...
-```
-
-или из переменных среды `SR_KEYSTORE`, `SR_KEYSTORE_PASSWORD`, `SR_KEY_ALIAS`, `SR_KEY_PASSWORD`.
-Без них сборка выпуска получается неподписанной.
-
-## Как устроен код
-
-Kotlin и Jetpack Compose, всё в модуле `app`, пакет `com.srrecorder.app`.
+Код лежит в `app/src/main/java/com/srrecorder/app`:
 
 | Папка | Что внутри |
 |---|---|
@@ -117,13 +123,8 @@ Kotlin и Jetpack Compose, всё в модуле `app`, пакет `com.srrecor
 | `tile` | Плитки в шторке |
 | `ui` | Экраны приложения |
 
-## Документы
-
-- [История версий](CHANGELOG.md)
-- [Лист тестировщика](docs/TESTER.md)
-
-В ветке `main` только версии, которые принял владелец. Метка `v1.5.0` и APK к ней — на странице [Releases](../../releases). Работа идёт в отдельных ветках и попадает в `main` через запрос на слияние.
+</details>
 
 ## Лицензия
 
-[MIT](LICENSE)
+[MIT](LICENSE): приложением и кодом можно пользоваться свободно.
