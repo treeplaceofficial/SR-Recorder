@@ -16,6 +16,9 @@ import kotlin.random.Random
  * which the encoder's own list of abilities does not always tell honestly. No screen capture, no file.
  */
 object EncoderTest {
+    /** Frames a second from [out] frames in [span] seconds. A few frames are a slow encoder, 0 is one that gave nothing. */
+    fun rate(out: Int, span: Double): Int = if (out > 1 && span > 0.05) ((out - 1) / span).toInt().coerceAtLeast(1) else 0
+
     data class Result(val ok: Boolean, val fps: Int, val encoder: String, val w: Int, val h: Int, val bitrate: Int, val error: String? = null)
 
     private const val TAG = "EncoderTest"
@@ -116,7 +119,7 @@ object EncoderTest {
                 }
             }
             val span = (lastOut - firstOut) / 1e9
-            val fps = if (out > 10 && span > 0.3) ((out - 1) / span).toInt() else 0
+            val fps = rate(out, span)
             Log.i(TAG, "${pick.codec} ${pick.w}x${pick.h} ${pick.bitrate / 1_000_000}M: fed $frame, got $out in ${"%.2f".format(span)} s = $fps fps")
             return Result(fps >= pick.fps * 0.95, fps, pick.codec, pick.w, pick.h, pick.bitrate)
         } catch (e: Throwable) {

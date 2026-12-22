@@ -31,3 +31,11 @@ class CatchUpTest {
         assertTrue(now - to in rate / 4..rate)
     }
 }
+
+class EncoderRateTest {
+    /** A few frames are a slow encoder, not one that did not start. */
+    @Test fun aSlowEncoderIsNotADeadOne() = assertEquals(2, com.srrecorder.app.rec.engine.EncoderTest.rate(5, 1.34))
+    @Test fun lessThanOneFrameASecondStillCounts() = assertEquals(1, com.srrecorder.app.rec.engine.EncoderTest.rate(2, 3.0))
+    @Test fun oneFrameSaysNothing() = assertEquals(0, com.srrecorder.app.rec.engine.EncoderTest.rate(1, 0.0))
+    @Test fun aNormalRunIsMeasured() = assertEquals(60, com.srrecorder.app.rec.engine.EncoderTest.rate(61, 1.0))
+}
