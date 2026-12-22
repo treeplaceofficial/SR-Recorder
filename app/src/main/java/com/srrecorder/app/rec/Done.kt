@@ -84,6 +84,7 @@ class DoneReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Done.ACTION_DELETE) return
         val uri = intent.data ?: return
+        Reports.forget(ctx, uri)
         runCatching { ctx.contentResolver.delete(uri, null, null) }.recoverCatching {
             android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, uri)
         }

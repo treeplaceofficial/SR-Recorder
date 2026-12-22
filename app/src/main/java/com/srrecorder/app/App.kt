@@ -27,6 +27,7 @@ class App : Application() {
         // Files left unfinished by a killed process cannot be played: take them away.
         scope.launch(Dispatchers.IO) {
             val saved = runCatching { Storage.dropBroken(this@App) }.getOrDefault(0)
+            com.srrecorder.app.rec.Reports.prune(this@App)
             if (saved > 0) runCatching {
                 val n = androidx.core.app.NotificationCompat.Builder(this@App, CH_DONE)
                     .setSmallIcon(R.drawable.ic_stat_rec)

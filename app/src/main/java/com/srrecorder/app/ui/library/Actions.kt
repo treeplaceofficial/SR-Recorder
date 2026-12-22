@@ -41,6 +41,7 @@ import com.srrecorder.app.ui.fmtDate
 import com.srrecorder.app.ui.fmtDur
 import com.srrecorder.app.ui.fmtSize
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -138,36 +139,41 @@ private fun folder(ctx: Context, item: Item): String? {
     }.getOrNull()
 }
 
-/** What one track holds: samples, their bytes, key frames and the busiest second (frame rate). */
-private class Scan(var samples: Long = 0, var bytes: Long = 0, var keys: Long = 0, var first: Long = -1, var last: Long = -1, var peak: Int = 0, var partial: Boolean = false)
+/** What one track holds: its frame times, their bytes and key frames; and where it really ends. */
+private class Scan(val times: LongArray, val bytes: Long, val keys: Long, val first: Long, val last: Long, val end: Long, val partial: Boolean)
 
 private fun scan(ex: MediaExtractor, track: Int, budgetMs: Long): Scan {
-    val s = Scan()
+    var times = LongArray(4096)
+    var n = 0
+    var bytes = 0L
+    var keys = 0L
+    var partial = false
     ex.selectTrack(track)
     ex.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
     val began = android.os.SystemClock.elapsedRealtime()
     val buf = if (Build.VERSION.SDK_INT < 28) java.nio.ByteBuffer.allocate(8 shl 20) else null
-    var second = -1L
-    var inSecond = 0
     while (true) {
         val t = ex.sampleTime
         if (t < 0) break
         val size = if (Build.VERSION.SDK_INT >= 28) ex.sampleSize else ex.readSampleData(buf!!, 0).toLong()
-        if (size > 0) s.bytes += size
-        s.samples++
-        if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) s.keys++
-        if (s.first < 0) s.first = t
-        s.last = t
-        val sec = t / 1_000_000
-        if (sec != second) { second = sec; inSecond = 0 }
-        inSecond++
-        if (inSecond > s.peak) s.peak = inSecond
+        if (size > 0) bytes += size
+        if (n == times.size) times = times.copyOf(n * 2)
+        times[n++] = t
+        if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) keys++
         if (!ex.advance()) break
         // A long recording at a high bitrate is not read to its end: what was read stands for the rest.
-        if (android.os.SystemClock.elapsedRealtime() - began > budgetMs) { s.partial = true; break }
+        if (android.os.SystemClock.elapsedRealtime() - began > budgetMs) { partial = true; break }
+    }
+    times = times.copyOf(n)
+    val last = times.maxOrNull() ?: -1
+    var end = last
+    if (partial) {
+        // The length is exact all the same: jump to the last whole picture and go on to the end from there.
+        ex.seekTo(Long.MAX_VALUE / 2, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        while (ex.sampleTime >= 0) { end = maxOf(end, ex.sampleTime); if (!ex.advance()) break }
     }
     ex.unselectTrack(track)
-    return s
+    return Scan(times, bytes, keys, times.minOrNull() ?: -1, last, end, partial)
 }
 
 private fun videoCodec(mime: String, f: MediaFormat): String {
@@ -249,31 +255,39 @@ private fun facts(ctx: Context, item: Item): Facts {
     try {
         ex.setDataSource(ctx, item.uri, null)
         val sounds = ArrayList<String>()
+        var videoUs = 0L
+        val audioUs = ArrayList<Long>()
         for (i in 0 until ex.trackCount) {
             val f = ex.getTrackFormat(i)
             val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
             when {
                 mime.startsWith("video/") -> {
-                    val sc = scan(ex, i, 3000)
-                    val span = (sc.last - sc.first).coerceAtLeast(0)
-                    if (sc.samples > 1 && span > 0) {
-                        val avg = (sc.samples - 1) * 1_000_000.0 / span
+                    val sc = scan(ex, i, 15_000)
+                    val st = com.srrecorder.app.media.FrameStats.of(sc.times)
+                    if (st != null) {
+                        val span = sc.last - sc.first
+                        val avg = st.avgFps
                         // Read only in part: the counts stand for the whole length.
-                        val frames = if (sc.partial && dur > 0) (avg * dur / 1000).toLong() else sc.samples
+                        val frames = if (sc.partial) (avg * (sc.end - sc.first) / 1e6).toLong() + 1 else st.frames.toLong()
                         val approx = if (sc.partial) "≈ " else ""
-                        rows += R.string.i_fps to ctx.getString(R.string.i_fps_full, num(avg), sc.peak, approx + String.format(Locale.getDefault(), "%,d", frames))
-                        rows += R.string.i_video_bitrate to approx + rate(ctx, sc.bytes * 8.0 * 1_000_000 / (span + 1_000_000.0 / avg))
+                        rows += R.string.i_fps to ctx.getString(R.string.i_fps_full, num(avg), st.peak, approx + String.format(Locale.getDefault(), "%,d", frames))
+                        rows += R.string.i_gaps to ctx.getString(R.string.i_gaps_v, num(st.minMs, 2), num(st.maxMs, 2)) +
+                            if (sc.partial) "\n" + ctx.getString(R.string.i_part_read, fmtDur(span / 1000)) else ""
+                        rows += R.string.i_even to ctx.getString(R.string.i_even_off, ctx.getString(if (st.steady) R.string.i_even_yes else R.string.i_even_no), num(st.offShare * 100))
+                        rows += R.string.i_video_bitrate to approx + rate(ctx, sc.bytes * 8.0 * 1_000_000 / st.durationUs)
                         if (sc.keys > 1) rows += R.string.i_keyframes to ctx.getString(R.string.i_keyframe_every, num(span / 1e6 / (sc.keys - 1)))
+                        videoUs = sc.end - sc.first + (st.durationUs - span)
                     }
                     rows += R.string.i_codec to videoCodec(mime, f)
                 }
                 mime.startsWith("audio/") -> {
                     val sr = runCatching { f.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(0)
                     val ch = runCatching { f.getInteger(MediaFormat.KEY_CHANNEL_COUNT) }.getOrDefault(0)
-                    val sc = scan(ex, i, 1500)
+                    val sc = scan(ex, i, 6000)
                     val span = (sc.last - sc.first).coerceAtLeast(0)
                     val bps = runCatching { f.getInteger(MediaFormat.KEY_BIT_RATE).toDouble() }.getOrNull()?.takeIf { it > 0 }
-                        ?: if (span > 0 && sc.samples > 1) sc.bytes * 8.0 * 1_000_000 * (sc.samples - 1) / sc.samples / span else null
+                        ?: if (span > 0) sc.bytes * 8.0 * 1_000_000 * (sc.times.size - 1) / sc.times.size / span else null
+                    if (span > 0) audioUs += sc.end - sc.first + span / (sc.times.size - 1)
                     sounds += listOfNotNull(
                         audioCodec(mime, f),
                         if (sr > 0) ctx.getString(R.string.khz, num(sr / 1000.0, if (sr % 1000 == 0) 0 else 1)) else null,
@@ -283,6 +297,10 @@ private fun facts(ctx: Context, item: Item): Facts {
                 }
             }
         }
+        if (videoUs > 0) rows += R.string.i_lengths to (listOf(ctx.getString(R.string.i_len_video, num(videoUs / 1e6, 2))) + audioUs.mapIndexed { i, a ->
+            val diff = String.format(Locale.getDefault(), "%+d", Math.round((a - videoUs) / 1000.0))
+            if (audioUs.size == 1) ctx.getString(R.string.i_len_audio, num(a / 1e6, 2), diff) else ctx.getString(R.string.i_len_audio_n, i + 1, num(a / 1e6, 2), diff)
+        }).joinToString("\n")
         rows += R.string.i_sound to when (sounds.size) {
             0 -> ctx.getString(R.string.i_no_sound)
             1 -> sounds[0]
@@ -318,5 +336,16 @@ fun InfoDialog(item: Item, onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        dismissButton = if (!item.video) null else ({
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            TextButton(enabled = f != null, onClick = {
+                val rows = f?.rows.orEmpty().filter { it.first != R.string.i_name && it.first != R.string.i_folder }
+                scope.launch {
+                    val text = withContext(Dispatchers.IO) { com.srrecorder.app.rec.Reports.text(ctx, item.uri, rows) }
+                    ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("SR Recorder", text))
+                    Toast.makeText(ctx, R.string.rp_copied, Toast.LENGTH_SHORT).show()
+                }
+            }) { Text(stringResource(R.string.rp_copy)) }
+        }),
     )
 }

@@ -118,11 +118,14 @@ class CaptureService : LifecycleService() {
     private var screenReceiver: BroadcastReceiver? = null
     private var shake: SensorEventListener? = null
     private var shooting = false
+    private var parts = 1
     private var stopAsked = false
+    /** What happens during the recording, for its report. */
+    private lateinit var log: Reports.Live
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
-            main.post { if (mode == MODE_RECORD) stopRecording() else finishShot() }
+            main.post { if (mode == MODE_RECORD) stopRecording("system") else finishShot() }
         }
     }
 
@@ -147,7 +150,9 @@ class CaptureService : LifecycleService() {
         if (projection != null || Rec.state.value.phase == Phase.STOPPING) return
         stopping = false
         stopAsked = false
+        parts = 1
         p = prefs.now()
+        log = Reports.Live(this)
         mode = intent.getIntExtra(EXTRA_MODE, MODE_RECORD)
         val code = intent.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED)
         val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
@@ -239,6 +244,7 @@ class CaptureService : LifecycleService() {
         } catch (first: Exception) {
             Log.w(TAG, "engine prepare failed, trying the other one", first)
             Crash.note(this, "engine prepare", first)
+            log.event("engine", why(first))
             e.release()
             o.discard()
             o = withContext(Dispatchers.IO) { Storage.newVideo(this@CaptureService, p) }
@@ -248,14 +254,14 @@ class CaptureService : LifecycleService() {
             withContext(Dispatchers.IO) { e.prepare() }
         }
         engine = e
-        e.onError = { err -> main.post { Crash.note(this, "engine", err); toast(getString(R.string.err_engine)); stopRecording() } }
+        e.onError = { err -> main.post { Crash.note(this, "engine", err); log.event("failure", why(err)); toast(getString(R.string.err_engine)); stopRecording("error") } }
         val note = (e as? CodecEngine)?.audioNote ?: if (p.hasAudio && !e.hasAudio) AudioCapture.NOTE_NO_PERMISSION else 0
         var target = e.surface
         if (plan.compose) {
             // Drawn again with OpenGL: another shape, or the watermark only the video gets.
             val c = runCatching {
                 Compositor(e.surface, pick.w, pick.h, vdW, vdH, plan.crop, Watermark.marks(this, p, pick.w, pick.h)).also { it.start() }
-            }.onFailure { Log.w(TAG, "compositor", it); Crash.note(this, "compositor", it) }.getOrNull()
+            }.onFailure { Log.w(TAG, "compositor", it); Crash.note(this, "compositor", it); log.event("compositor", why(it)) }.getOrNull()
             if (c != null) { comp = c; target = c.input } else { vdW = pick.w; vdH = pick.h }
         }
         recSurface = target
@@ -267,6 +273,13 @@ class CaptureService : LifecycleService() {
                 w = pick.w, h = pick.h, fpsChosen = pick.fps, fps = -1, codec = com.srrecorder.app.ui.codecName(pick.mime),
                 sound = sound, engineName = if (e is CodecEngine) 0 else 1, micBusy = false, hot = false, parts = 0, bytes = 0)
         }
+        when (note) {
+            AudioCapture.NOTE_NO_INNER -> log.event("no_inner")
+            AudioCapture.NOTE_NO_MIC -> log.event("no_mic")
+            AudioCapture.NOTE_NO_PERMISSION -> log.event("no_audio")
+        }
+        log.event("start")
+        log.open(o.uri, facts(pick, e, plan.screenHz))
         if (p.fps > 0 && pick.fps < p.fps) toast(getString(R.string.fps_cut, p.fps, pick.fps))
         if (note != 0) toast(getString(when (note) {
             AudioCapture.NOTE_NO_INNER -> R.string.note_no_inner
@@ -277,6 +290,29 @@ class CaptureService : LifecycleService() {
         extras()
     }
 
+    private fun why(t: Throwable) = (t.message ?: t.javaClass.simpleName).lines().first().take(160)
+
+    /** What the recording was made with, for its report: no paths, no names. */
+    private fun facts(pick: com.srrecorder.app.rec.engine.Pick, e: Engine, hz: Int): Map<String, String> = linkedMapOf(
+        "app" to com.srrecorder.app.BuildConfig.VERSION_NAME,
+        "android" to Build.VERSION.RELEASE,
+        "size" to "${pick.w}×${pick.h}",
+        "fps" to pick.fps.toString(),
+        "codec" to com.srrecorder.app.ui.codecName(pick.mime),
+        "encoder" to pick.codec,
+        "bitrate" to pick.bitrate.toString(),
+        "mode" to when (pick.mode) {
+            android.media.MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR -> "CBR"
+            android.media.MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ -> "CQ"
+            else -> "VBR"
+        },
+        "engine" to if (e is CodecEngine) "0" else "1",
+        "audio" to (if (e.hasAudio) p.audio else 0).toString(),
+        "cfr" to if (p.cfr && e is CodecEngine) "1" else "0",
+        "safe" to if (p.safeFile && e is CodecEngine) "1" else "0",
+        "hz" to hz.toString(),
+    )
+
     /** The bubble, the camera, the sensors and the time limit. */
     private fun extras() {
         if (Overlay.can(this)) {
@@ -286,7 +322,7 @@ class CaptureService : LifecycleService() {
         }
         if (p.screenOff != 0) {
             screenReceiver = object : BroadcastReceiver() {
-                override fun onReceive(c: Context, i: Intent) { if (p.screenOff == 1) pause() else stopRecording() }
+                override fun onReceive(c: Context, i: Intent) { if (p.screenOff == 1) pause() else stopRecording("screen") }
             }.also { registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         }
         if (p.shakeStop) {
@@ -302,7 +338,7 @@ class CaptureService : LifecycleService() {
                         if (now - began < 2000 || g < 2.6f) return
                         if (now - lastHit > 1200) hits = 0
                         if (now - lastHit > 120) { hits++; lastHit = now }
-                        if (hits >= 3) { hits = 0; stopRecording() }
+                        if (hits >= 3) { hits = 0; stopRecording("shake") }
                     }
                     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
                 }.also { sm.registerListener(it, acc, SensorManager.SENSOR_DELAY_GAME) }
@@ -331,7 +367,7 @@ class CaptureService : LifecycleService() {
             val s = Rec.state.value
             if (!s.recording) continue
             val e = engine ?: break
-            if (p.maxMinutes > 0 && s.elapsed() >= p.maxMinutes * 60_000L) { stopRecording(); break }
+            if (p.maxMinutes > 0 && s.elapsed() >= p.maxMinutes * 60_000L) { stopRecording("limit"); break }
             var fps = -1
             if (e is CodecEngine) {
                 val f = e.frames
@@ -342,7 +378,7 @@ class CaptureService : LifecycleService() {
             val free = Storage.free().let { if (it <= 0) Long.MAX_VALUE else it }
             // Keep room for the end of the file: at 160 Mbit/s that is 20 MB a second.
             val perSec = ((e as? CodecEngine)?.bitrate ?: 16_000_000) / 8L
-            if (free < maxOf(300L * 1024 * 1024, perSec * 30)) { toast(getString(R.string.low_space)); stopRecording(); break }
+            if (free < maxOf(300L * 1024 * 1024, perSec * 30)) { toast(getString(R.string.low_space)); stopRecording("space"); break }
             val heat = if (Build.VERSION.SDK_INT >= 29) runCatching { pm.currentThermalStatus }.getOrDefault(0) else 0
             val hot = heat >= android.os.PowerManager.THERMAL_STATUS_SEVERE
             if (hot && !warnedHot) {
@@ -351,9 +387,10 @@ class CaptureService : LifecycleService() {
                 if (e is CodecEngine && e.bitrate > 20_000_000) {
                     e.setBitrate((e.bitrate * 0.6).toInt())
                     toast(getString(R.string.hot_lowered, e.bitrate / 1_000_000))
+                    log.event("heat_down", e.bitrate / 1_000_000)
                 } else toast(getString(R.string.hot))
             }
-            if (heat >= android.os.PowerManager.THERMAL_STATUS_CRITICAL) { toast(getString(R.string.hot_stop)); stopRecording(); break }
+            if (heat >= android.os.PowerManager.THERMAL_STATUS_CRITICAL) { toast(getString(R.string.hot_stop)); stopRecording("hot"); break }
             // The phone's own sound has been silent for long: an app may forbid recording it. Said once.
             val quiet = (e as? CodecEngine)?.innerSilentMs ?: -1L
             if (quiet > 20_000 && !warnedQuiet) { warnedQuiet = true; toast(getString(R.string.inner_silent)) }
@@ -361,7 +398,7 @@ class CaptureService : LifecycleService() {
             if (Build.VERSION.SDK_INT >= 29 && p.needsMic && e.hasAudio) {
                 val session = (e as? CodecEngine)?.micSession ?: 0
                 micBusy = runCatching { am.activeRecordingConfigurations.any { c -> c.isClientSilenced && (session == 0 || c.clientAudioSessionId == session) } }.getOrDefault(false)
-                if (micBusy && !warnedMic) { warnedMic = true; toast(getString(R.string.mic_busy)) }
+                if (micBusy && !warnedMic) { warnedMic = true; toast(getString(R.string.mic_busy)); log.event("mic_busy") }
             }
             Rec.set(null) { it.copy(fps = fps, hot = hot, micBusy = micBusy, bytes = (e as? CodecEngine)?.fileBytes ?: it.bytes) }
             val note = "$fps|$hot|$micBusy|${s.phase}"
@@ -374,6 +411,10 @@ class CaptureService : LifecycleService() {
         val old = out ?: return
         val next = runCatching { Storage.newVideo(this, p) }.getOrNull() ?: return
         out = next
+        parts++
+        log.event("part", parts)
+        log.open(next.uri)
+        log.event("part", parts)
         e.rotate(next) { ok -> partDone(old, ok) }
     }
 
@@ -390,7 +431,13 @@ class CaptureService : LifecycleService() {
         if (e is RecorderEngine && p.sizeLimitMb > 0) {
             e.limit = p.sizeLimitMb * 1_000_000L
             e.nextFile = { runCatching { Storage.newVideo(this, p) }.getOrNull() }
-            e.fileDone = { o, ok -> Thread { partDone(o, ok) }.start() }
+            e.fileDone = { o, ok ->
+                parts++
+                log.event("part", parts)
+                log.open(e.current.uri)
+                log.event("part", parts)
+                Thread { partDone(o, ok) }.start()
+            }
         }
     }
 
@@ -400,6 +447,7 @@ class CaptureService : LifecycleService() {
         val s = Rec.state.value
         if (s.phase != Phase.RECORDING) return
         engine?.pause()
+        log.event("pause")
         Rec.set(this) { it.copy(phase = Phase.PAUSED, pausedAt = SystemClock.elapsedRealtime()) }
         notify(recNotification())
     }
@@ -408,6 +456,7 @@ class CaptureService : LifecycleService() {
         val s = Rec.state.value
         if (s.phase != Phase.PAUSED) return
         engine?.resume()
+        log.event("resume")
         Rec.set(this) { it.copy(phase = Phase.RECORDING, pausedTotal = it.pausedTotal + (SystemClock.elapsedRealtime() - it.pausedAt), pausedAt = 0) }
         notify(recNotification())
     }
@@ -473,11 +522,13 @@ class CaptureService : LifecycleService() {
 
     // ---------------- stop ----------------
 
-    private fun stopRecording() {
+    private fun stopRecording(reason: String = "user") {
         if (stopping) return
         // The engine is being opened: stopping now would race it, so the stop waits until it is up.
         if (Rec.state.value.phase == Phase.STARTING && startJob?.isActive == true) { stopAsked = true; return }
         stopping = true
+        log.event("stop", reason)
+        log.close()
         startJob?.cancel()
         limitJob?.cancel()
         Rec.set(this) { it.copy(phase = Phase.STOPPING) }
