@@ -654,8 +654,17 @@ class CaptureService : LifecycleService() {
         }
         if (p.screenOff != 0) {
             screenReceiver = object : BroadcastReceiver() {
-                override fun onReceive(c: Context, i: Intent) { if (p.screenOff == 1) pause() else stopRecording("screen") }
-            }.also { registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+                val rule = ScreenRule(p.screenOff)
+                override fun onReceive(c: Context, i: Intent) {
+                    val act = if (i.action == Intent.ACTION_SCREEN_ON) rule.light() else rule.dark(Rec.state.value.phase == Phase.RECORDING)
+                    when (act) {
+                        ScreenRule.Act.PAUSE -> pause()
+                        ScreenRule.Act.RESUME -> resume()
+                        ScreenRule.Act.STOP -> stopRecording("screen")
+                        ScreenRule.Act.NOTHING -> {}
+                    }
+                }
+            }.also { registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }) }
         }
         if (p.shakeStop) {
             val sm = getSystemService(SensorManager::class.java)

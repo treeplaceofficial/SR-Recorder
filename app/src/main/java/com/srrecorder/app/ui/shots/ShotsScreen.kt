@@ -88,7 +88,7 @@ fun ShotsScreen(onOpen: (Item) -> Unit) {
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(108.dp),
-            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
@@ -99,8 +99,8 @@ fun ShotsScreen(onOpen: (Item) -> Unit) {
             items(shots, key = { it.uri.toString() }) { item ->
                 val on = item.uri in picked
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(0.6f).clip(RoundedCornerShape(10.dp))
-                        .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)) else Modifier)
+                    Modifier.fillMaxWidth().aspectRatio(0.6f).clip(RoundedCornerShape(14.dp))
+                        .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)) else Modifier)
                         .combinedClickable(
                             onClick = { if (choosing) { if (on) picked.remove(item.uri) else picked.add(item.uri) } else onOpen(item) },
                             onLongClick = { if (on) picked.remove(item.uri) else picked.add(item.uri) },

@@ -68,7 +68,7 @@ import com.srrecorder.app.core.Firmware
 import com.srrecorder.app.core.Phone
 import com.srrecorder.app.core.Prefs
 import com.srrecorder.app.overlay.Overlay
-import com.srrecorder.app.ui.Gap
+import com.srrecorder.app.ui.Group
 import com.srrecorder.app.ui.Header
 import com.srrecorder.app.ui.ItemRow
 import com.srrecorder.app.ui.TopBar
@@ -111,49 +111,56 @@ fun SupportScreen() {
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.support))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Column(Modifier.padding(vertical = 18.dp)) {
-                    icon?.let { Image(it, null, Modifier.align(Alignment.CenterHorizontally).size(84.dp).clip(RoundedCornerShape(22.dp))) }
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(R.string.app_title) + " · " + stringResource(R.string.version_n, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 20.dp, top = 8.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                icon?.let { Image(it, null, Modifier.size(72.dp).clip(RoundedCornerShape(19.dp))) }
+                Column(Modifier.padding(start = 20.dp)) {
+                    Text(stringResource(R.string.app_title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.version_n, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)
                     // A long press shows what people with other phones are told (and the trial failures).
                     Text(Phone.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.CenterHorizontally).combinedClickable(onLongClickLabel = stringResource(R.string.fw_list), onLongClick = { firmwares = true }) {}.padding(horizontal = 12.dp, vertical = 4.dp))
-                    Spacer(Modifier.height(8.dp))
-                    ItemRow(Icons.Outlined.AutoAwesome, stringResource(R.string.features), stringResource(R.string.features_sub), onClick = { changes = true })
-                    ItemRow(Icons.Outlined.Share, stringResource(R.string.share_app), null, onClick = { shareApp(ctx) })
-                    ItemRow(Icons.Outlined.PrivacyTip, stringResource(R.string.privacy), stringResource(R.string.privacy_sub), onClick = { privacy = true })
+                        modifier = Modifier.combinedClickable(onLongClickLabel = stringResource(R.string.fw_list), onLongClick = { firmwares = true }) {}.padding(vertical = 4.dp))
                 }
+            }
+            Group {
+                ItemRow(Icons.Outlined.AutoAwesome, stringResource(R.string.features), stringResource(R.string.features_sub), onClick = { changes = true })
+                ItemRow(Icons.Outlined.Share, stringResource(R.string.share_app), null, onClick = { shareApp(ctx) })
+                ItemRow(Icons.Outlined.PrivacyTip, stringResource(R.string.privacy), stringResource(R.string.privacy_sub), onClick = { privacy = true })
             }
             Header(stringResource(R.string.s_access))
             fun has(perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
             @Suppress("UNUSED_EXPRESSION") resumed
             val yes = stringResource(R.string.granted)
             val no = stringResource(R.string.not_granted)
-            if (Build.VERSION.SDK_INT >= 33) ItemRow(Icons.Outlined.Notifications, stringResource(R.string.p_notif), if (has(Manifest.permission.POST_NOTIFICATIONS)) yes else no, onClick = { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) })
-            ItemRow(Icons.Outlined.Mic, stringResource(R.string.p_mic), if (has(Manifest.permission.RECORD_AUDIO)) yes else no, onClick = { perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) })
-            ItemRow(Icons.Outlined.PhotoCamera, stringResource(R.string.p_cam), if (has(Manifest.permission.CAMERA)) yes else no, onClick = { perms.launch(arrayOf(Manifest.permission.CAMERA)) })
-            ItemRow(Icons.Outlined.Layers, stringResource(R.string.p_overlay), if (Overlay.can(ctx)) yes else no, onClick = { openOverlaySettings(ctx) })
-            // What Android itself tells about work in the background.
-            val states = remember(resumed) { Triple(Phone.restricted(ctx), Phone.freed(ctx), Phone.powerSave(ctx)) }
-            if (Build.VERSION.SDK_INT >= 28) ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.st_bg), stringResource(if (states.first) R.string.st_bg_no else R.string.st_bg_ok), onClick = { Phone.openApp(ctx) })
-            ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_doze), stringResource(if (states.second) R.string.st_doze_ok else R.string.st_doze_no), onClick = {
-                if (!openIntent(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) Phone.openApp(ctx)
-            })
-            ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_save), stringResource(if (states.third) R.string.st_save_on else R.string.st_save_off), onClick = {
-                if (!openIntent(ctx, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) Phone.openApp(ctx)
-            })
-            // What the maker's shell hides from apps: the person looks, the button leads there.
-            for (r in Phone.found.entry.rows) FirmwareRow(r) { Phone.open(ctx, r) }
-
+            Group {
+                if (Build.VERSION.SDK_INT >= 33) ItemRow(Icons.Outlined.Notifications, stringResource(R.string.p_notif), null, onClick = { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }, value = if (has(Manifest.permission.POST_NOTIFICATIONS)) yes else no, bad = !has(Manifest.permission.POST_NOTIFICATIONS))
+                ItemRow(Icons.Outlined.Mic, stringResource(R.string.p_mic), null, onClick = { perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }, value = if (has(Manifest.permission.RECORD_AUDIO)) yes else no)
+                ItemRow(Icons.Outlined.PhotoCamera, stringResource(R.string.p_cam), null, onClick = { perms.launch(arrayOf(Manifest.permission.CAMERA)) }, value = if (has(Manifest.permission.CAMERA)) yes else no)
+                ItemRow(Icons.Outlined.Layers, stringResource(R.string.p_overlay), null, onClick = { openOverlaySettings(ctx) }, value = if (Overlay.can(ctx)) yes else no)
+            }
+            Header(stringResource(R.string.s_back))
+            Group {
+                // What Android itself tells about work in the background.
+                val states = remember(resumed) { Triple(Phone.restricted(ctx), Phone.freed(ctx), Phone.powerSave(ctx)) }
+                if (Build.VERSION.SDK_INT >= 28) ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.st_bg), null, onClick = { Phone.openApp(ctx) }, value = stringResource(if (states.first) R.string.st_bg_no else R.string.st_bg_ok), bad = states.first)
+                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_doze), null, value = stringResource(if (states.second) R.string.st_doze_ok else R.string.st_doze_no), onClick = {
+                    if (!openIntent(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) Phone.openApp(ctx)
+                })
+                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_save), null, value = stringResource(if (states.third) R.string.st_save_on else R.string.st_save_off), bad = states.third, onClick = {
+                    if (!openIntent(ctx, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) Phone.openApp(ctx)
+                })
+                // What the maker's shell hides from apps: the person looks, the button leads there.
+                for (r in Phone.found.entry.rows) FirmwareRow(r) { Phone.open(ctx, r) }
+            }
             Header(stringResource(R.string.h_help))
-            ItemRow(Icons.Outlined.MonitorHeart, stringResource(R.string.diag), stringResource(R.string.diag_sub), onClick = { diag = true })
-            val last = remember(resumed) { Crash.lastError(ctx) }
-            ItemRow(Icons.Outlined.BugReport, stringResource(R.string.last_error), if (last != null) stringResource(R.string.last_error_hint) else stringResource(R.string.no_errors), enabled = last != null, onClick = { error = last })
-            ItemRow(Icons.Outlined.ContentCopy, stringResource(R.string.full_report), stringResource(R.string.full_report_sub), onClick = {
-                scope.launch { report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.srrecorder.app.rec.Reports.full(ctx, com.srrecorder.app.App.app.settings.now()) } }
-            })
-            ItemRow(Icons.Outlined.Restore, stringResource(R.string.reset), stringResource(R.string.reset_sub), onClick = { reset = true })
+            Group {
+                ItemRow(Icons.Outlined.MonitorHeart, stringResource(R.string.diag), stringResource(R.string.diag_sub), onClick = { diag = true })
+                val last = remember(resumed) { Crash.lastError(ctx) }
+                ItemRow(Icons.Outlined.BugReport, stringResource(R.string.last_error), if (last != null) stringResource(R.string.last_error_hint) else stringResource(R.string.no_errors), enabled = last != null, onClick = { error = last })
+                ItemRow(Icons.Outlined.ContentCopy, stringResource(R.string.full_report), stringResource(R.string.full_report_sub), onClick = {
+                    scope.launch { report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.srrecorder.app.rec.Reports.full(ctx, com.srrecorder.app.App.app.settings.now()) } }
+                })
+                ItemRow(Icons.Outlined.Restore, stringResource(R.string.reset), stringResource(R.string.reset_sub), onClick = { reset = true })
+            }
         }
     }
 

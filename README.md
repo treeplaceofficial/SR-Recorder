@@ -18,7 +18,7 @@
 
 *Free screen recorder for Android 8–17. No ads, no purchases, no analytics, no internet permission. Interface in Russian and English.*
 
-Версия **1.5.0**, первый публичный выпуск.
+Версия **1.6.0**. Что в ней нового: [история версий](CHANGELOG.md).
 
 ## Что умеет
 
