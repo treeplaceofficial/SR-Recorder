@@ -158,9 +158,7 @@
     <string name="h_files">Файлы</string>
     <string name="h_audio">Звук</string>
     <string name="h_camera">Камера</string>
-    <string name="h_overlay">Водяной знак</string>
     <string name="h_shots">Скриншот</string>
-    <string name="h_other">Другое</string>
     <string name="h_between">Между записями</string>
     <string name="h_help">Помощь</string>
     <string name="current">Текущее время: %1$s</string>
@@ -175,12 +173,8 @@
     <string name="lock">Фиксировать положение</string>
     <string name="lock_sub">Нельзя случайно сдвинуть пальцем</string>
     <string name="stop_options">Чем завершать запись</string>
-    <string name="stop_options_sub">Уведомление, встряхивание и другие способы</string>
     <string name="stop_notif">Из уведомления</string>
     <string name="stop_notif_sub">Кнопка «Стоп» всегда есть в уведомлении записи</string>
-    <string name="stop_screen_off">Остановить при выключении экрана</string>
-    <string name="stop_screen_off_sub">Запись сохранится, когда экран погаснет</string>
-    <string name="pause_screen_off">Приостанавливать запись при выключении экрана</string>
     <string name="auto_file">Автосоздание нового файла</string>
     <string name="auto_file_on">Новый файл каждые %1$s</string>
     <string name="auto_file_sub">Длинная запись делится на части без паузы — их проще хранить и отправлять</string>
@@ -195,7 +189,7 @@
     <string name="prof_stable_sub">1080p, 60 FPS, H.264 — для долгих записей и слабых телефонов</string>
     <string name="prof_balance_sub">Разрешение экрана, 60 FPS, оптимальный битрейт</string>
     <string name="prof_max_sub">Всё на пределе этого телефона: разрешение экрана, наибольшая частота кадров, весь битрейт кодера, лучший кодек</string>
-    <string name="bitrate_t">Битрейт (%1$s)</string>
+    <string name="bitrate_t">Битрейт</string>
     <string name="bitrate_sub">Больше — чётче мелкий текст и быстрые сцены, но больше файл</string>
     <string name="fps_no">%1$d FPS — кодер не тянет</string>
     <string name="fps_sub_ok">Кодер телефона держит эту частоту</string>
@@ -209,12 +203,11 @@
     <string name="raw_no">Этот телефон не даёт необработанный звук микрофона</string>
     <string name="split">Раздельные дорожки</string>
     <string name="split_sub">Микрофон и звук приложений — двумя дорожками в одном файле, чтобы менять их громкость при монтаже. Мессенджеры обычно играют только первую</string>
-    <string name="audio_bitrate_t">Битрейт звука (%1$d кбит/с)</string>
+    <string name="audio_bitrate_t">Битрейт звука</string>
     <string name="audio_bitrate_sub">128–192 хватает для голоса, 256–320 — для музыки</string>
     <string name="channel">Каналы звука</string>
     <string name="mono">Моно</string>
     <string name="logo">Логотип</string>
-    <string name="logo_sub">Ваша картинка в видео</string>
     <string name="logo_show">Показывать логотип</string>
     <string name="logo_pick">Выбрать изображение</string>
     <string name="logo_change">Выбрано — нажмите, чтобы заменить</string>
@@ -224,7 +217,6 @@
     <string name="shown">Включено</string>
     <string name="err_logo">Не удалось открыть изображение</string>
     <string name="banner">Текст</string>
-    <string name="banner_sub">Ваш текст в видео</string>
     <string name="banner_show">Показывать текст</string>
     <string name="banner_text">Текст</string>
     <string name="banner_empty">Нажмите, чтобы ввести</string>
@@ -311,7 +303,7 @@
     <string name="custom_size_bad">Не понял размер — напишите как 1080x1920</string>
     <string name="res_up_sub">Больше экрана: картинка увеличивается. Чётче не станет, но сайты вроде YouTube дают таким видео больше качества</string>
     <string name="fps_sub_max">Наибольшая частота, которую дают экран и кодер этого телефона</string>
-    <string name="fps_t2">Частота кадров (%1$d FPS)</string>
+    <string name="fps_t2">Частота кадров</string>
     <string name="br_max">Максимум телефона — %1$s Мбит/с</string>
     <string name="br_auto">Оптимально — ≈ %1$s Мбит/с</string>
     <string name="br_custom">Свой битрейт…</string>
@@ -333,7 +325,6 @@
     <string name="ac_he">HE-AAC — меньше файл</string>
     <string name="rate_best">лучшее</string>
     <string name="cam_square">Квадрат</string>
-    <string name="wm_hint">Логотип и текст вшиваются только в видео: во время записи на экране их нет</string>
     <string name="wm_preview">Так будет в видео</string>
     <string name="wm_preview_sub">Так это будет выглядеть в видео %1$d×%2$d</string>
     <string name="a_tl">Вверху слева</string>
@@ -349,7 +340,7 @@
     <string name="wm_only_video">Только в видео, на экране не видно</string>
     <string name="text_bold">Жирный</string>
     <string name="text_bg_sub">Прозрачный — без плашки, с лёгкой тенью</string>
-    <string name="sum_title">ИТОГ ЗАПИСИ</string>
+    <string name="sum_title">Следующая запись</string>
     <string name="sum_size">≈ %1$s за минуту</string>
     <string name="sum_crop">Края экрана обрезаются под формат</string>
     <string name="sum_bars">Экран вписан с чёрными полями</string>
@@ -525,7 +516,6 @@
     <string name="island_word">островок</string>
     <string name="island_system">Свой значок записи с кнопкой «Стоп» показывает и сам Android 15 и новее. Убрать его приложение не может</string>
     <string name="lock_note">Android сам останавливает запись при блокировке экрана. Пауза сработает, только если экран погас без блокировки</string>
-    <string name="pause_screen_off_sub">Экран погас — пауза, загорелся — запись идёт дальше</string>
     <string name="shake_none">Датчик движения не отвечает: его нет, или доступ к датчикам для приложения выключен в телефоне</string>
     <string name="cam_refused">Android не дал камеру во время записи. Запись идёт дальше без камеры</string>
     <string name="mic_refused">Android не дал микрофон в фоне. Запись идёт без микрофона — запустите её из самого приложения, чтобы был голос</string>
@@ -729,4 +719,22 @@
     <string name="err_gif">Не удалось сделать GIF: %1$s</string>
     <string name="gif_hint">GIF — из фрагмента до 15 секунд, 10 кадров в секунду, без водяного знака</string>
     <string name="h2_mic_device">Запись идёт с выбранного микрофона; если его отключить, телефон возьмёт другой</string>
+    <string name="screen_off">Когда экран погаснет</string>
+    <string name="dark_go">Продолжать запись</string>
+    <string name="dark_pause">Пауза — пока экран не загорится</string>
+    <string name="dark_stop">Остановить и сохранить</string>
+    <string name="m_record">Запись</string>
+    <string name="m_frame">Добавить в кадр</string>
+    <string name="m_app">Приложение</string>
+    <string name="m_control">Отсчёт, плитки, чем завершать</string>
+    <string name="m_look">Тема, цвета, значок, язык</string>
+    <string name="h_look">Внешний вид</string>
+    <string name="v_frame">Кадр</string>
+    <string name="v_motion">Плавность и размер файла</string>
+    <string name="v_codec">Для тонкой настройки</string>
+    <string name="a_level">Микрофон и громкость</string>
+    <string name="a_quality">Качество звука</string>
+    <string name="c_start">Перед записью</string>
+    <string name="s_back">Работа в фоне</string>
+    <string name="m_live">Во время записи</string>
 </resources>

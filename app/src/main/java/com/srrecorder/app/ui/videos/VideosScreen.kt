@@ -185,9 +185,7 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
                 IconButton(onClick = { asking = videos.filter { it.uri in picked } }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
             }
         } else Column(
-            // The summary belongs to the bar: one piece from the top edge, rounded only below.
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer).padding(bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(bottom = 4.dp),
         ) {
             TopBar(stringResource(R.string.title_videos)) {
                 if (videos.isNotEmpty()) {
@@ -288,13 +286,14 @@ private fun Strip(p: Prefs, resumed: Int, onSettings: () -> Unit) {
     }
     val mb = String.format(java.util.Locale.US, "%.0f", plan.videoBps / 1e6).let { if (it == "0") "<1" else it }
     run {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.HighQuality, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(14.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onSettings).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.srrecorder.app.ui.Viewfinder(plan.w, plan.h, 48.dp)
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text("${plan.w}×${plan.h} · ${plan.fps} FPS · ${com.srrecorder.app.ui.codecName(plan.q.mime)} · ${stringResource(R.string.mbps_s, mb)}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${plan.w}×${plan.h}, ${plan.fps} FPS", style = MaterialTheme.typography.titleMedium)
+                Text("${com.srrecorder.app.ui.codecName(plan.q.mime)}, ${stringResource(R.string.mbps_s, mb)}, " + sound.replaceFirstChar { it.lowercase() }, style = MaterialTheme.typography.bodyMedium)
                 val left = if (plan.bytesPerSecond > 0) free / plan.bytesPerSecond else 0
-                Text("$sound · " + stringResource(R.string.free_for, fmtSize(ctx, free), fmtHours(ctx, left)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.free_for, fmtSize(ctx, free), fmtHours(ctx, left)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -310,7 +309,7 @@ private fun Live(s: RecState) {
     val a by blink.animateFloat(1f, 0.25f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
     val paused = s.phase == Phase.PAUSED
     run {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(12.dp).alpha(if (s.phase == Phase.RECORDING) a else 1f).clip(CircleShape).background(if (paused) MaterialTheme.colorScheme.outline else RecRed))
                 Spacer(Modifier.width(10.dp))
@@ -397,10 +396,10 @@ fun VideoRow(
         modifier.fillMaxWidth()
             .background(if (on) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLong)
-            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(112.dp).height(68.dp).clip(RoundedCornerShape(10.dp))) {
+        Box(Modifier.width(112.dp).height(68.dp).clip(RoundedCornerShape(14.dp))) {
             Thumb(v, Modifier.fillMaxSize())
             if (v.duration > 0) Text(
                 fmtDur(v.duration), color = Color.White, style = MaterialTheme.typography.labelSmall,

@@ -105,13 +105,13 @@ fun TrimScreen(onTrim: (Item, Boolean) -> Unit) {
 
         LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (joining) 16.dp else 96.dp)) {
             item(key = "top", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                     if (!joining) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                            Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
                                 Icon(Icons.Outlined.ContentCut, null); Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.add_video))
                             }
-                            FilledTonalButton(onClick = { joining = true; order.clear() }, enabled = videos.size >= 2, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                            FilledTonalButton(onClick = { joining = true; order.clear() }, enabled = videos.size >= 2, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
                                 Icon(Icons.Outlined.CallMerge, null); Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.join_long))
                             }
                         }

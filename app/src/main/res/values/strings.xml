@@ -159,9 +159,7 @@
     <string name="h_files">Files</string>
     <string name="h_audio">Sound</string>
     <string name="h_camera">Camera</string>
-    <string name="h_overlay">Watermark</string>
     <string name="h_shots">Screenshot</string>
-    <string name="h_other">Other</string>
     <string name="h_between">Between recordings</string>
     <string name="h_help">Help</string>
     <string name="current">Current: %1$s</string>
@@ -176,12 +174,8 @@
     <string name="lock">Lock position</string>
     <string name="lock_sub">Cannot be moved by accident</string>
     <string name="stop_options">Ways to finish</string>
-    <string name="stop_options_sub">The notification, shaking and other ways</string>
     <string name="stop_notif">From the notification</string>
     <string name="stop_notif_sub">The Stop button is always in the recording notification</string>
-    <string name="stop_screen_off">Stop when the screen turns off</string>
-    <string name="stop_screen_off_sub">The recording is saved when the screen goes dark</string>
-    <string name="pause_screen_off">Pause recording when the screen turns off</string>
     <string name="auto_file">Start a new file automatically</string>
     <string name="auto_file_on">New file every %1$s</string>
     <string name="auto_file_sub">A long recording is split into parts without a gap — easier to keep and send</string>
@@ -196,7 +190,7 @@
     <string name="prof_stable_sub">1080p, 60 FPS, H.264 — for long recordings and slower phones</string>
     <string name="prof_balance_sub">Screen resolution, 60 FPS, optimal bitrate</string>
     <string name="prof_max_sub">Everything at this phone’s limit: screen resolution, the highest frame rate, the encoder’s whole bitrate, the best codec</string>
-    <string name="bitrate_t">Bitrate (%1$s)</string>
+    <string name="bitrate_t">Bitrate</string>
     <string name="bitrate_sub">Higher — sharper small text and fast scenes, but a bigger file</string>
     <string name="fps_no">%1$d FPS — the encoder cannot</string>
     <string name="fps_sub_ok">The phone\'s encoder holds this rate</string>
@@ -210,12 +204,11 @@
     <string name="raw_no">This phone does not offer unprocessed microphone sound</string>
     <string name="split">Separate tracks</string>
     <string name="split_sub">The microphone and app sound as two tracks in one file, to set their volume when editing. Messengers usually play only the first</string>
-    <string name="audio_bitrate_t">Sound bitrate (%1$d kbit/s)</string>
+    <string name="audio_bitrate_t">Sound bitrate</string>
     <string name="audio_bitrate_sub">128–192 is enough for voice, 256–320 for music</string>
     <string name="channel">Sound channels</string>
     <string name="mono">Mono</string>
     <string name="logo">Logo</string>
-    <string name="logo_sub">Your picture in the video</string>
     <string name="logo_show">Show the logo</string>
     <string name="logo_pick">Choose an image</string>
     <string name="logo_change">Chosen — tap to replace</string>
@@ -225,7 +218,6 @@
     <string name="shown">On</string>
     <string name="err_logo">Could not open the image</string>
     <string name="banner">Text</string>
-    <string name="banner_sub">Your text in the video</string>
     <string name="banner_show">Show the text</string>
     <string name="banner_text">Text</string>
     <string name="banner_empty">Tap to type</string>
@@ -312,7 +304,7 @@
     <string name="custom_size_bad">Size not understood — write it like 1080x1920</string>
     <string name="res_up_sub">Larger than the screen: the picture is enlarged. It gets no sharper, but sites like YouTube keep more quality for such videos</string>
     <string name="fps_sub_max">The highest rate the screen and the encoder of this phone give</string>
-    <string name="fps_t2">Frame rate (%1$d FPS)</string>
+    <string name="fps_t2">Frame rate</string>
     <string name="br_max">Phone maximum — %1$s Mbit/s</string>
     <string name="br_auto">Optimal — ≈ %1$s Mbit/s</string>
     <string name="br_custom">Own bitrate…</string>
@@ -334,7 +326,6 @@
     <string name="ac_he">HE-AAC — smaller file</string>
     <string name="rate_best">best</string>
     <string name="cam_square">Square</string>
-    <string name="wm_hint">The logo and text go only into the video: they are not on the screen while recording</string>
     <string name="wm_preview">How it looks in the video</string>
     <string name="wm_preview_sub">This is how it looks in the %1$d×%2$d video</string>
     <string name="a_tl">Top left</string>
@@ -350,7 +341,7 @@
     <string name="wm_only_video">Only in the video, not on the screen</string>
     <string name="text_bold">Bold</string>
     <string name="text_bg_sub">Transparent — no plate, a light shadow</string>
-    <string name="sum_title">THE RECORDING</string>
+    <string name="sum_title">The next recording</string>
     <string name="sum_size">≈ %1$s a minute</string>
     <string name="sum_crop">The screen’s edges are cropped to the format</string>
     <string name="sum_bars">The screen is fitted with black bars</string>
@@ -524,7 +515,6 @@
     <string name="island_word">island</string>
     <string name="island_system">Android 15 and newer also shows its own recording chip with a Stop button. An app cannot remove it</string>
     <string name="lock_note">Android itself stops the recording when the screen locks. The pause works only if the screen goes off without locking</string>
-    <string name="pause_screen_off_sub">Screen off pauses, screen on goes on recording</string>
     <string name="shake_none">The motion sensor does not answer: there is none, or sensors are switched off for this app</string>
     <string name="cam_refused">Android did not give the camera during the recording. The recording goes on without it</string>
     <string name="mic_refused">Android did not give the microphone in the background. Recording without it — start from the app itself to have your voice</string>
@@ -728,4 +718,22 @@
     <string name="err_gif">Could not make the GIF: %1$s</string>
     <string name="gif_hint">GIF — from a piece up to 15 seconds, 10 frames a second, no watermark</string>
     <string name="h2_mic_device">Records from the microphone you pick; if it is unplugged, the phone picks another</string>
+    <string name="screen_off">When the screen turns off</string>
+    <string name="dark_go">Keep recording</string>
+    <string name="dark_pause">Pause — until the screen turns on</string>
+    <string name="dark_stop">Stop and save</string>
+    <string name="m_record">Recording</string>
+    <string name="m_frame">Add to the picture</string>
+    <string name="m_app">The app</string>
+    <string name="m_control">Countdown, tiles, ways to finish</string>
+    <string name="m_look">Theme, colours, icon, language</string>
+    <string name="h_look">Look</string>
+    <string name="v_frame">Frame</string>
+    <string name="v_motion">Smoothness and file size</string>
+    <string name="v_codec">Fine tuning</string>
+    <string name="a_level">Microphone and loudness</string>
+    <string name="a_quality">Sound quality</string>
+    <string name="c_start">Before recording</string>
+    <string name="s_back">Work in the background</string>
+    <string name="m_live">While recording</string>
 </resources>

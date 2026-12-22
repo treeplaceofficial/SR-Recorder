@@ -58,6 +58,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.unit.dp
 import com.srrecorder.app.App
 import com.srrecorder.app.R
@@ -118,33 +121,90 @@ fun Thumb(item: Item, modifier: Modifier = Modifier) {
     }
 }
 
-// ---------- settings rows, in the original's style: blue icon, title, grey summary ----------
+// ---------- settings: rows joined into groups; the chosen value first, the explanation under it ----------
 
-/** A section title in capitals, as in the original. */
+private val LocalRow = androidx.compose.runtime.compositionLocalOf { Color.Transparent }
+
+/** The background of a row: that of its group, or none outside a group (in dialogs). */
+@Composable
+fun rowColor(): Color = LocalRow.current
+
+/** A group title, on the line of the rows' own edge. */
 @Composable
 fun Header(text: String) {
     Text(
-        text.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 6.dp),
+        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 12.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 
-/** The dark band between sections. */
+/** Rows that belong together: one rounded block, a thin gap between its rows. */
 @Composable
-fun Gap() {
-    Spacer(Modifier.fillMaxWidth().height(10.dp).background(MaterialTheme.colorScheme.background))
+fun Group(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalRow provides MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+    }
 }
 
+/** A remark to the block above it, or a line above the first one. */
 @Composable
-fun ItemRow(icon: ImageVector?, title: String, sub: String?, enabled: Boolean = true, onClick: (() -> Unit)?, trailing: @Composable (() -> Unit)? = null) {
-    val m = if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier
-    Row(m.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 15.dp, bottom = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(52.dp)) {
-            if (icon != null) Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, modifier = Modifier.size(26.dp))
+fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().background(rowColor()).padding(horizontal = if (rowColor() == Color.Transparent) 28.dp else 16.dp, vertical = 8.dp))
+}
+
+/** The frame of the video in its real proportions, with a viewfinder's corners and the red dot. */
+@Composable
+fun Viewfinder(w: Int, h: Int, side: androidx.compose.ui.unit.Dp) {
+    val line = MaterialTheme.colorScheme.primary
+    val fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+    androidx.compose.foundation.Canvas(Modifier.size(side)) {
+        val k = size.minDimension / maxOf(w, h, 1)
+        val fw = (w * k).coerceAtLeast(size.width * 0.2f)
+        val fh = (h * k).coerceAtLeast(size.height * 0.2f)
+        val x = (size.width - fw) / 2
+        val y = (size.height - fh) / 2
+        val st = size.minDimension * 0.035f
+        val arm = minOf(fw, fh) * 0.26f
+        val o = androidx.compose.ui.geometry.Offset(x, y)
+        drawRect(fill, o, androidx.compose.ui.geometry.Size(fw, fh))
+        for (cx in listOf(0f, fw)) for (cy in listOf(0f, fh)) {
+            val c = androidx.compose.ui.geometry.Offset(x + cx, y + cy)
+            val sx = if (cx == 0f) 1f else -1f
+            val sy = if (cy == 0f) 1f else -1f
+            drawLine(line, c, c.copy(x = c.x + sx * arm), st, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(line, c, c.copy(y = c.y + sy * arm), st, androidx.compose.ui.graphics.StrokeCap.Round)
         }
+        drawCircle(com.srrecorder.app.ui.theme.RecRed, size.minDimension * 0.05f, androidx.compose.ui.geometry.Offset(x + fw / 2, y + fh / 2))
+    }
+}
+
+/** A way into a section: its icon on a tinted disc, and what is chosen there now. */
+@Composable
+fun MenuRow(icon: ImageVector, title: String, now: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(rowColor()).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(now, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+    }
+}
+
+/** [value] is what is chosen now and stands out; [sub] explains. [bad] paints the value as something to look at. */
+@Composable
+fun ItemRow(icon: ImageVector?, title: String, sub: String?, enabled: Boolean = true, onClick: (() -> Unit)?, value: String? = null, bad: Boolean = false, trailing: @Composable (() -> Unit)? = null) {
+    val m = Modifier.fillMaxWidth().background(rowColor()).let { if (onClick != null && enabled) it.clickable(onClick = onClick) else it }
+    Row(m.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline, modifier = Modifier.padding(end = 16.dp).size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (!value.isNullOrEmpty()) Text(value, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 2.dp),
+                color = if (!enabled) MaterialTheme.colorScheme.outline else if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            if (!sub.isNullOrEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
     }
@@ -157,11 +217,11 @@ fun SwitchRow(icon: ImageVector?, title: String, sub: String?, checked: Boolean,
     }
 }
 
-/** A row that opens a list to choose from. [title] may show the value, as the original does ("Bitrate (60 Mbps)"). */
+/** A row that opens a list to choose from: the chosen one, then what it means. */
 @Composable
-fun ChoiceRow(icon: ImageVector?, title: String, options: List<String>, selected: Int, enabled: Boolean = true, sub: String? = null, disabled: Set<Int> = emptySet(), headers: Map<Int, String> = emptyMap(), hint: String? = null, onSelect: (Int) -> Unit) {
+fun ChoiceRow(icon: ImageVector?, title: String, options: List<String>, selected: Int, enabled: Boolean = true, sub: String? = null, disabled: Set<Int> = emptySet(), headers: Map<Int, String> = emptyMap(), hint: String? = null, value: String? = null, onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    ItemRow(icon, title, listOfNotNull(sub ?: options.getOrNull(selected) ?: "—", hint).joinToString("\n"), enabled, onClick = { open = true })
+    ItemRow(icon, title, listOfNotNull(sub, hint).joinToString("\n"), enabled, onClick = { open = true }, value = value ?: options.getOrNull(selected)?.replace(" — ", ", ") ?: "—")
     if (open) ChoiceDialog(title, options, selected, disabled, headers, onDismiss = { open = false }) { open = false; onSelect(it) }
 }
 
@@ -239,17 +299,15 @@ fun TextDialog(title: String, value: String, number: Boolean = false, hint: Stri
 @Composable
 fun SliderRow(icon: ImageVector?, title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, label: (Float) -> String, hint: String? = null, onDone: (Float) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value) }
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().background(rowColor()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(52.dp)) {
-                if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
-            }
+            if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 16.dp).size(24.dp))
             Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(label(v), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 52.dp, top = 2.dp))
+        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 40.dp, top = 2.dp))
         Slider(value = v, onValueChange = { v = it }, valueRange = range, steps = steps, onValueChangeFinished = { onDone(v) },
-            modifier = Modifier.padding(start = 52.dp))
+            modifier = Modifier.padding(start = 40.dp))
     }
 }
 
@@ -302,15 +360,15 @@ fun Hint(text: String, action: String?, onAction: (() -> Unit)?, modifier: Modif
 
 // ---------- bars and small helpers shared by the tabs ----------
 
-/** The top bar of a tab: a title on the plain background, as in the original. */
+/** The top bar of a tab: a large title on the background of the screen it heads. */
 @Composable
 fun TopBar(title: String, nav: (@Composable () -> Unit)? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).statusBarsPadding().height(60.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(68.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (nav != null) nav() else Spacer(Modifier.width(16.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        if (nav != null) nav() else Spacer(Modifier.width(20.dp))
+        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
         actions()
     }
 }
