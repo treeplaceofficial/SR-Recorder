@@ -7,6 +7,13 @@
 
 <p align="center"><b><a href="../../releases/latest">Скачать APK</a></b> · <a href="CHANGELOG.md">Что нового</a> · <a href="#установка">Как установить</a></p>
 
+<p align="center">
+<img src="docs/img/videos.png" width="200" alt="Список видео">
+<img src="docs/img/settings.png" width="200" alt="Настройки">
+<img src="docs/img/trim.png" width="200" alt="Обрезка">
+<img src="docs/img/support.png" width="200" alt="Поддержка">
+</p>
+
 У приложения нет разрешения на интернет, поэтому само отправить запись оно никуда не может.
 
 *Free screen recorder for Android 8–17. No ads, no purchases, no analytics, no internet permission. Interface in Russian and English.*
