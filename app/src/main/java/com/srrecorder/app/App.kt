@@ -22,11 +22,22 @@ class App : Application() {
         app = this
         Crash.watch(this)
         settings = Settings(this, scope)
+        val began = System.currentTimeMillis() / 1000
         channels()
         scope.launch { runCatching { settings.migrate() } }
         // Files left unfinished by a killed process cannot be played: take them away.
         scope.launch(Dispatchers.IO) {
-            val saved = runCatching { Storage.dropBroken(this@App) }.getOrDefault(0)
+            runCatching { com.srrecorder.app.core.Phone.look(this@App) }
+            // Pieces that sharing left behind.
+            runCatching { java.io.File(cacheDir, "share").deleteRecursively() }
+            // A recording that did not end: note why the process ended, for its report and for one piece of advice.
+            com.srrecorder.app.core.Phone.Running.take(this@App)?.let { uri ->
+                val why = com.srrecorder.app.core.Phone.lastExit(this@App)
+                com.srrecorder.app.rec.Reports.cut(this@App, uri, why)
+                runCatching { settings.update { it.copy(killed = why + 100) } }
+            }
+            val saved = runCatching { Storage.dropBroken(this@App, began) }.getOrDefault(0)
+            com.srrecorder.app.rec.Reports.prune(this@App)
             if (saved > 0) runCatching {
                 val n = androidx.core.app.NotificationCompat.Builder(this@App, CH_DONE)
                     .setSmallIcon(R.drawable.ic_stat_rec)
@@ -59,6 +70,8 @@ class App : Application() {
         const val CH_TOOL = "tool"
         lateinit var app: App
             private set
+        /** The app's own screen is before the person. */
+        @Volatile var visible = false
         val Context.prefs get() = (applicationContext as App).settings
     }
 }

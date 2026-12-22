@@ -17,6 +17,9 @@ import android.widget.ImageView
 object Overlay {
     fun can(ctx: Context) = Settings.canDrawOverlays(ctx)
 
+    /** Android Go (10 and later) lets no app draw over others. */
+    fun possible(ctx: Context) = can(ctx) || Build.VERSION.SDK_INT < 29 || !ctx.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+
     /** A context made for overlay windows, so sizes and densities follow the screen. */
     fun context(ctx: Context): Context =
         if (Build.VERSION.SDK_INT >= 30) {
@@ -37,6 +40,8 @@ object Overlay {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            // Android 12+ gives no touches to the app below a denser window that lets them through.
+            if (!touch) alpha = 0.8f
             if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 

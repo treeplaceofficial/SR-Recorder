@@ -66,6 +66,7 @@ object Remux {
             ex.setDataSource(src)
             mux = MediaMuxer(dst, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val map = HashMap<Int, Int>()
+            var videoTrack = -1
             // Android's reader starts every track of a fragmented file at zero and ignores the start
             // time each piece carries. When the sound began later than the picture (or the other way
             // round), that would shift it: put every track back at its real start.
@@ -80,6 +81,7 @@ object Remux {
                 runCatching { duration = maxOf(duration, f.getLong(MediaFormat.KEY_DURATION)) }
                 runCatching { maxSample = maxOf(maxSample, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)) }
                 map[i] = mux.addTrack(f)
+                if (mime.startsWith("video/")) videoTrack = i
                 ex.selectTrack(i)
             }
             if (map.isEmpty()) return false
@@ -88,6 +90,7 @@ object Remux {
             var buf = ByteBuffer.allocateDirect(maxOf(maxSample, 4 shl 20))
             val info = MediaCodec.BufferInfo()
             var videoSamples = 0
+            var end = 0L
             var lastReport = 0L
             while (true) {
                 val track = ex.sampleTrackIndex
@@ -102,12 +105,15 @@ object Remux {
                     val d = delta.getOrPut(track) { starts?.getOrNull(track)?.let { it - ex.sampleTime } ?: 0L }
                     info.set(0, size, maxOf(0L, ex.sampleTime + d), if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                     mux.writeSampleData(out, buf, info)
-                    if (ex.getTrackFormat(track).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) videoSamples++
+                    if (track == videoTrack) videoSamples++
+                    end = maxOf(end, info.presentationTimeUs + 1000)
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (duration > 0 && now - lastReport > 1000) { lastReport = now; progress((ex.sampleTime.toFloat() / duration).coerceIn(0f, 1f)) }
                 }
                 if (!ex.advance()) break
             }
+            // The last picture stays on the screen until the sound ends, however long ago it came.
+            map[videoTrack]?.let { v -> runCatching { mux.writeSampleData(v, ByteBuffer.allocateDirect(0), info.apply { set(0, 0, end, MediaCodec.BUFFER_FLAG_END_OF_STREAM) }) } }
             mux.stop()
             started = false
             progress(1f)

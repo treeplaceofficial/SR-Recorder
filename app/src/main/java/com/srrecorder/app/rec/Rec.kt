@@ -45,6 +45,17 @@ data class RecState(
     val parts: Int = 0,
     /** Bytes in the current file. */
     val bytes: Long = 0,
+    /** On the strict grid: how many of the frames are repeats, %; -1 otherwise. */
+    val repeats: Int = -1,
+    /** The recorded app is not on the screen: the video shows its last picture. */
+    val hidden: Boolean = false,
+    /** Why the microphone gives silence: 1 another app, 2 a call, 3 switched off in Android. */
+    val micWhy: Int = 0,
+    /** Which sources the file has, and which the person has switched off for now. */
+    val hasMic: Boolean = false,
+    val hasInner: Boolean = false,
+    val micOff: Boolean = false,
+    val innerOff: Boolean = false,
 ) {
     val busy get() = phase != Phase.IDLE
     val recording get() = phase == Phase.RECORDING || phase == Phase.PAUSED

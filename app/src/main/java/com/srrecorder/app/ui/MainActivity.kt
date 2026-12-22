@@ -66,6 +66,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -122,6 +123,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handle(intent)
+        lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) App.visible = true else if (e == Lifecycle.Event.ON_PAUSE) App.visible = false
+        })
         setContent {
             val p = prefs()
             val dark = isDark(p)
@@ -138,6 +142,15 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 Lib.refresh(this@MainActivity)
+                // A rate saved on a faster screen (or before 1.1.4) now counts as what this screen gives: said once.
+                launch {
+                    val p = App.app.settings.now()
+                    val hz = com.srrecorder.app.rec.engine.Quality.displayHz(this@MainActivity, p)
+                    if (p.fps > hz && !p.saidFps) {
+                        android.widget.Toast.makeText(this@MainActivity, getString(R.string.fps_lowered, hz, p.fps), android.widget.Toast.LENGTH_LONG).show()
+                        App.app.settings.update { it.copy(saidFps = true) }
+                    }
+                }
                 // Once per phone and settings: measure what the encoder really holds, quietly, while nothing records.
                 App.app.scope.launch { kotlinx.coroutines.delay(2500); runCatching { com.srrecorder.app.rec.engine.DeviceTest.run(applicationContext, force = false) } }
                 // Files changed elsewhere (a gallery, a file manager, the media store coming up) show here too.
@@ -214,20 +227,37 @@ private fun Root(fromOutside: Item?, consumed: () -> Unit) {
         }
         if (need.isNotEmpty()) ask.launch(need.toTypedArray()) else ProjectionActivity.start(ctx, CaptureService.MODE_RECORD)
     }
-    // Before the first recording on Xiaomi: how to keep HyperOS from ending a long recording.
-    val record: () -> Unit = { if (Xiaomi.here && !p.tipXiaomi) { xiaomiTip = true } else go() }
+    // Before the first recording on a phone whose shell stops long work in the background: how to prevent it.
+    val phone = com.srrecorder.app.core.Phone
+    val record: () -> Unit = { if (phone.found.entry.hard && !p.tipXiaomi) { xiaomiTip = true } else go() }
     if (xiaomiTip) androidx.compose.material3.AlertDialog(
         onDismissRequest = { xiaomiTip = false; save { it.copy(tipXiaomi = true) } },
-        title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_title)) },
+        title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.hard_title, phone.found.name)) },
         text = {
-            androidx.compose.foundation.layout.Column {
-                androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_text))
-                androidx.compose.material3.TextButton(onClick = { Xiaomi.autostart(ctx) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_autostart)) }
-                androidx.compose.material3.TextButton(onClick = { Xiaomi.battery(ctx) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_battery)) }
+            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.hard_text))
+                for (r in phone.found.entry.rows) if (r.kind != com.srrecorder.app.core.Firmware.Kind.POPUP) {
+                    if (r.kind == com.srrecorder.app.core.Firmware.Kind.RECENTS) androidx.compose.material3.Text(phone.where(ctx, r), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    else {
+                        androidx.compose.material3.TextButton(onClick = { phone.open(ctx, r) }) { androidx.compose.material3.Text(phone.title(ctx, r.kind)) }
+                        androidx.compose.material3.Text(phone.where(ctx, r), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { xiaomiTip = false; save { it.copy(tipXiaomi = true) }; go() }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.xiaomi_go)) } },
     )
+    // The last recording was cut off: one piece of advice, for the reason Android gives.
+    if (p.killed != 0) {
+        val tip = remember(p.killed) { phone.tip(ctx, p.killed - 100) }
+        if (tip == null) androidx.compose.runtime.LaunchedEffect(p.killed) { save { it.copy(killed = 0) } }
+        else androidx.compose.material3.AlertDialog(
+            onDismissRequest = { save { it.copy(killed = 0) } },
+            title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cut_title)) },
+            text = { androidx.compose.material3.Text(tip) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { save { it.copy(killed = 0) } }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.close)) } },
+        )
+    }
 
     // Phones get the bottom bar of the original; tablets, foldables and landscape get a side rail.
     val wide = LocalConfiguration.current.screenWidthDp >= 600

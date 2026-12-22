@@ -174,7 +174,7 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
         LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
             item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if ((p.bubble || p.cam || p.quickBubble) && !canOverlay) Hint(stringResource(R.string.hint_overlay), stringResource(R.string.allow), { openOverlaySettings(ctx) })
+                    if ((p.bubbleShow > 0 || p.cam || p.quickBubble) && !canOverlay) Hint(stringResource(R.string.hint_overlay), stringResource(R.string.allow), { openOverlaySettings(ctx) })
                     if (s.audioNote != 0 && s.phase == Phase.IDLE) Hint(stringResource(when (s.audioNote) {
                         AudioCapture.NOTE_NO_INNER -> R.string.note_no_inner
                         AudioCapture.NOTE_NO_MIC -> R.string.note_no_mic

@@ -16,6 +16,9 @@ import kotlin.random.Random
  * which the encoder's own list of abilities does not always tell honestly. No screen capture, no file.
  */
 object EncoderTest {
+    /** Frames a second from [out] frames in [span] seconds. A few frames are a slow encoder, 0 is one that gave nothing. */
+    fun rate(out: Int, span: Double): Int = if (out > 1 && span > 0.05) ((out - 1) / span).toInt().coerceAtLeast(1) else 0
+
     data class Result(val ok: Boolean, val fps: Int, val encoder: String, val w: Int, val h: Int, val bitrate: Int, val error: String? = null)
 
     private const val TAG = "EncoderTest"
@@ -116,7 +119,7 @@ object EncoderTest {
                 }
             }
             val span = (lastOut - firstOut) / 1e9
-            val fps = if (out > 10 && span > 0.3) ((out - 1) / span).toInt() else 0
+            val fps = rate(out, span)
             Log.i(TAG, "${pick.codec} ${pick.w}x${pick.h} ${pick.bitrate / 1_000_000}M: fed $frame, got $out in ${"%.2f".format(span)} s = $fps fps")
             return Result(fps >= pick.fps * 0.95, fps, pick.codec, pick.w, pick.h, pick.bitrate)
         } catch (e: Throwable) {
@@ -144,6 +147,12 @@ object DeviceTest {
     suspend fun run(ctx: android.content.Context, force: Boolean): EncoderTest.Result? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val app = com.srrecorder.app.App.app
         if (running || com.srrecorder.app.rec.Rec.state.value.busy) return@withContext null
+        // The screen first: its real rate decides what is asked of the encoder. Only this app's window can be measured.
+        if (com.srrecorder.app.App.visible) {
+            val seen = ScreenTest.hz()
+            val told = Rates.ceiling(Quality.rates(ctx), 0)
+            app.settings.update { it.copy(hzSeen = if (seen >= told + 2) seen else 0) }
+        }
         val p = app.settings.now()
         val screen = com.srrecorder.app.ui.screenSize(ctx)
         val plan = Quality.plan(ctx, p, screen.w, screen.h, com.srrecorder.app.rec.Watermark.wanted(ctx, p))

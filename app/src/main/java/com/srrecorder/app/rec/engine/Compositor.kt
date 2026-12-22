@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Draws the screen picture into the encoder's surface with OpenGL: cut or fitted to another shape,
  * with the watermark drawn on top. Only the video gets the watermark; the screen stays clean.
+ * It also keeps time: on the strict grid it gives every slot a picture, otherwise it drops frames above the chosen rate.
  */
 class Compositor(
     private val target: Surface,
@@ -31,6 +32,7 @@ class Compositor(
     val srcW: Int, val srcH: Int,
     private val crop: Boolean,
     private val marks: List<Mark>,
+    private val pace: CodecEngine.Pacing? = null,
 ) {
     /** A picture drawn over the video at [x],[y] (pixels from the top left of the video). */
     class Mark(val bitmap: Bitmap, val x: Int, val y: Int, val alpha: Float)
@@ -103,16 +105,106 @@ class Compositor(
         }
         st = SurfaceTexture(oesTex)
         st.setDefaultBufferSize(srcW, srcH)
-        st.setOnFrameAvailableListener({ draw() }, handler)
+        st.setOnFrameAvailableListener({ arrived() }, handler)
         input = Surface(st)
+        if (pace?.strict == true) handler.postDelayed(tick, step)
         Log.i(TAG, "compose ${srcW}x$srcH -> ${outW}x$outH crop=$crop marks=${marks.size}")
     }
 
-    private fun draw() {
+    // ---------- time ----------
+
+    private val pacer = pace?.takeIf { it.strict }?.let { Pacer(it.fps) }
+    private val grid = pace?.takeIf { !it.strict }?.let { TimeGrid(it.fps) }
+    private val step = (1000L / (pace?.fps ?: 60)).coerceAtLeast(4)
+    /** How long after being shown a frame reaches us (µs), and what a phone with another clock is off by. */
+    private var late = 8000.0
+    private var shift = Long.MIN_VALUE
+    private var waiting = false
+
+    /** Slots the strict grid had to leave empty: the encoder is too slow for this rate. */
+    val missed get() = pacer?.missed ?: 0L
+
+    private fun nowUs() = System.nanoTime() / 1000
+
+    /** Takes the newest screen picture; gives the time it was shown (µs of the system clock). */
+    private fun pull(): Long {
+        st.updateTexImage()
+        st.getTransformMatrix(m)
+        val ts = st.timestamp / 1000
+        val now = nowUs()
+        if (shift == Long.MIN_VALUE) shift = if (kotlin.math.abs(ts - now) > 5_000_000L) now - ts else 0L
+        return (ts + shift).coerceAtMost(now)
+    }
+
+    private fun repeat(slot: Long) { val t = pacer!!.time(slot); paint(pace!!.stamp(t)); pace.count(t, false) }
+
+    private fun arrived() {
         if (released) return
         try {
-            st.updateTexImage()
-            st.getTransformMatrix(m)
+            if (pacer != null && pace != null) {
+                val about = pace.recorded(nowUs() - late.toLong())
+                if (about >= 0) pacer.before(about, ::repeat)
+                val shown = pull()
+                late += (nowUs() - shown - late) * 0.1
+                val t = pace.recorded(shown)
+                // In a pause the picture is kept for the moment the recording goes on.
+                if (t >= 0) pacer.frame(t, ::repeat) { s -> val at = pacer!!.time(s); paint(pace.stamp(at)); pace.count(at, true) }
+                return
+            }
+            val shown = pull()
+            val t = pace?.recorded(shown) ?: -1
+            if (grid != null && t >= 0 && !grid.admit(t)) {
+                // One frame too many for this slot. If the screen now stands still, it is still the one to show.
+                if (!waiting) { waiting = true; handler.postDelayed(last, step) }
+                return
+            }
+            waiting = false
+            handler.removeCallbacks(last)
+            paint((shown - shift) * 1000)
+        } catch (e: Exception) {
+            Log.w(TAG, "frame", e)
+        }
+    }
+
+    private val last = Runnable {
+        if (released || !waiting) return@Runnable
+        waiting = false
+        val now = nowUs()
+        val t = pace?.recorded(now) ?: -1
+        if (t >= 0) grid?.admit(t)
+        runCatching { paint((now - shift) * 1000) }
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (released) return
+            val t = pace!!.recorded(nowUs())
+            if (t >= 0) runCatching { pacer!!.tick(t, ::repeat) }.onFailure { Log.w(TAG, "tick", it) }
+            handler.postDelayed(this, step)
+        }
+    }
+
+    /** Fills the grid up to this moment; called before the encoder is told that the picture ends. */
+    fun finish() {
+        if (pacer == null || released) return
+        val done = CountDownLatch(1)
+        handler.post {
+            val t = pace!!.recorded(nowUs())
+            if (t >= 0) runCatching { pacer!!.finish(t, ::repeat) }
+            released = true
+            done.countDown()
+        }
+        done.await(1, TimeUnit.SECONDS)
+    }
+
+    // ---------- picture ----------
+
+    private var lastNs = 0L
+
+    private fun paint(at: Long) {
+        val ns = maxOf(at, lastNs + 1)
+        lastNs = ns
+        try {
             GLES20.glViewport(0, 0, outW, outH)
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
@@ -150,12 +242,80 @@ class Compositor(
                 }
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
-            EGLExt.eglPresentationTimeANDROID(dpy, surf, st.timestamp)
+            face()
+            EGLExt.eglPresentationTimeANDROID(dpy, surf, ns)
             EGL14.eglSwapBuffers(dpy, surf)
             frames++
         } catch (e: Exception) {
-            Log.w(TAG, "draw", e)
+            Log.w(TAG, "paint", e)
         }
+    }
+
+    // ---------- the camera, when its window does not get into the video ----------
+
+    /** Where the camera's window stands: its left and top as parts of the screen, its side as a part of the short side. */
+    class Place(val x: Float, val y: Float, val side: Float, val alpha: Float, val shape: Int, val mirror: Boolean)
+
+    private var camProg = 0
+    private var camTex = 0
+    private var camW = 0
+    private var camH = 0
+    private var camPixels: ByteBuffer? = null
+    @Volatile private var camPlace: Place? = null
+    @Volatile private var camBusy = false
+
+    /** A picture of the camera, upright, RGBA; [stride] is the length of a row in bytes. */
+    fun camera(pixels: ByteBuffer, w: Int, h: Int, stride: Int, place: Place) {
+        if (released || camBusy) return
+        val need = w * h * 4
+        val b = camPixels?.takeIf { it.capacity() == need } ?: ByteBuffer.allocateDirect(need).also { camPixels = it }
+        b.clear()
+        if (stride == w * 4) { pixels.position(0); pixels.limit(minOf(need, pixels.capacity())); b.put(pixels) }
+        else for (y in 0 until h) { pixels.limit(y * stride + w * 4); pixels.position(y * stride); b.put(pixels) }
+        b.clear()
+        camBusy = true
+        handler.post {
+            camBusy = false
+            if (released) return@post
+            runCatching {
+                if (camTex == 0) { val t = IntArray(1); GLES20.glGenTextures(1, t, 0); camTex = t[0]; camProg = program(VS_TEX, FS_CAM) }
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, camTex)
+                if (w != camW || h != camH) {
+                    camW = w; camH = h
+                    params(GLES20.GL_TEXTURE_2D)
+                    GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, b)
+                } else GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, b)
+                camPlace = place
+                // The face moves while the screen stands still.
+                if (pacer == null) { val now = nowUs(); val t = pace?.recorded(now) ?: -1; if (t >= 0 && grid?.admit(t) != false) paint((now - (if (shift == Long.MIN_VALUE) 0 else shift)) * 1000) }
+            }.onFailure { Log.w(TAG, "camera", it) }
+        }
+    }
+
+    fun noCamera() { camPlace = null }
+
+    private fun face() {
+        val c = camPlace ?: return
+        if (camTex == 0) return
+        val side = c.side * minOf(outW, outH)
+        val x = c.x * (outW - side)
+        val y = c.y * (outH - side)
+        // The middle square of the camera's picture.
+        val a = camW.toFloat() / camH
+        var u0 = 0f; var u1 = 1f; var v0 = 0f; var v1 = 1f
+        if (a > 1) { u0 = (1 - 1 / a) / 2; u1 = 1 - u0 } else { v0 = (1 - a) / 2; v1 = 1 - v0 }
+        if (c.mirror) { val t = u0; u0 = u1; u1 = t }
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glUseProgram(camProg)
+        quad(camProg, x / outW * 2 - 1, 1 - (y + side) / outH * 2, (x + side) / outW * 2 - 1, 1 - y / outH * 2, floatArrayOf(u0, v1, u1, v1, u0, v0, u1, v0))
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(camProg, "uAlpha"), c.alpha)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(camProg, "uRound"), when (c.shape) { 0 -> 1f; 1 -> 0.36f; else -> 0f })
+        GLES20.glUniform4f(GLES20.glGetUniformLocation(camProg, "uBox"), (u0 + u1) / 2, (v0 + v1) / 2, kotlin.math.abs(u1 - u0) / 2, kotlin.math.abs(v1 - v0) / 2)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, camTex)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     /** Corners in this order: bottom left, bottom right, top left, top right. */
@@ -171,7 +331,7 @@ class Compositor(
     }
 
     fun release() {
-        if (released && !thread.isAlive) return
+        if (!thread.isAlive) return
         released = true
         val done = CountDownLatch(1)
         handler.post {
@@ -246,6 +406,20 @@ class Compositor(
             attribute vec4 aTex;
             varying vec2 vTex;
             void main() { gl_Position = aPos; vTex = aTex.xy; }
+        """
+        /** A square with corners rounded by uRound (1 = a circle). */
+        private const val FS_CAM = """
+            precision mediump float;
+            varying vec2 vTex;
+            uniform sampler2D sTex;
+            uniform float uAlpha;
+            uniform float uRound;
+            uniform vec4 uBox;
+            void main() {
+                vec2 p = abs((vTex - uBox.xy) / uBox.zw);
+                float d = length(max(p - (1.0 - uRound), 0.0)) - uRound;
+                gl_FragColor = vec4(texture2D(sTex, vTex).rgb, uAlpha * (1.0 - smoothstep(-0.02, 0.01, uRound > 0.0 ? d : -1.0)));
+            }
         """
         private const val FS_TEX = """
             precision mediump float;

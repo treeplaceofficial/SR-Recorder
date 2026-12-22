@@ -41,10 +41,16 @@ object Quality {
         val hevc get() = mime != android.media.MediaFormat.MIMETYPE_VIDEO_AVC
     }
 
-    fun displayHz(ctx: Context): Int = runCatching {
+    /** The rates of the screen at the resolution it has now: some screens are faster at a lower one. */
+    fun rates(ctx: Context): List<Float> = runCatching {
         val d = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-        d.supportedModes.maxOf { it.refreshRate }.roundToInt()
-    }.getOrDefault(60)
+        val now = d.mode
+        d.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .map { it.refreshRate }.ifEmpty { listOf(now.refreshRate) }
+    }.getOrDefault(listOf(60f))
+
+    /** The most new frames a second the screen gives; asked anew each time, because it depends on its settings. */
+    fun displayHz(ctx: Context, p: Prefs): Int = Rates.ceiling(rates(ctx), p.hzSeen)
 
     private fun even(v: Double) = max(2, v.roundToInt() and 1.inv())
 
@@ -53,7 +59,7 @@ object Quality {
      * which needs the picture to be drawn again even when the shape is the screen's.
      */
     fun plan(ctx: Context, p: Prefs, sw: Int, sh: Int, watermark: Boolean): Plan {
-        val hz = displayHz(ctx)
+        val hz = displayHz(ctx, p)
         val a = ASPECTS.getOrElse(p.aspect) { ASPECTS[0] }
         val (ow, oh) = size(p, sw, sh)
         val sameShape = abs(ow.toDouble() / oh - sw.toDouble() / sh) < 0.01 ||
@@ -102,16 +108,23 @@ object Quality {
      * lowered to what the encoder test measured on this phone, if it measured less.
      */
     fun fps(p: Prefs, hz: Int, plan: Plan? = null, encoder: String? = null): Int {
-        if (p.fps > 0) return p.fps
+        // A rate saved on a faster screen counts as the most this one gives.
+        if (p.fps > 0) return min(p.fps, hz)
         if (plan != null && encoder != null && p.testFps > 0 && p.testSig == sig(encoder, plan.outW, plan.outH, hz)) {
             if (p.testFps >= hz * 0.9) return hz
-            val held = STANDARD.lastOrNull { it <= p.testFps * 1.05 } ?: 30
+            val held = Rates.USUAL.lastOrNull { it <= p.testFps * 1.05 && it >= 24 } ?: 30
             return minOf(hz, held)
         }
+        // The phone check knows the other sizes and codecs too.
+        if (plan != null) PhoneTest.of(p, hz).top(plan.mime, plan.outW, plan.outH, listOf(hz) + Rates.USUAL.filter { it in 24 until hz })?.let { return it }
         return hz
     }
 
-    private val STANDARD = listOf(24, 30, 48, 50, 60, 72, 90, 96, 100, 120, 144, 160, 165, 180, 240)
+    /** For which settings, on which system, a rung of the ladder was remembered. */
+    fun rungSig(plan: Plan, p: Prefs) = "${android.os.Build.FINGERPRINT}|${plan.mime}|${min(plan.outW, plan.outH)}x${max(plan.outW, plan.outH)}|${p.fps}|${p.bitrate}|${p.bitrateMode}|${p.cfr}"
+
+    /** "1080p": the short side, as people say it. */
+    fun label(w: Int, h: Int) = "${min(w, h)}p"
 
     /** Which test result belongs to which phone, encoder and size (a system update tests again). */
     fun sig(encoder: String, w: Int, h: Int, hz: Int) = "${android.os.Build.FINGERPRINT}|$encoder|${w}x$h@$hz"

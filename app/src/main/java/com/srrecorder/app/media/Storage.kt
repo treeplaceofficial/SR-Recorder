@@ -19,6 +19,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
 import com.srrecorder.app.core.Prefs
+import com.srrecorder.app.rec.Reports
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -61,6 +62,9 @@ object Storage {
         internal val mime: String,
         val name: String,
     ) {
+        /** The chosen folder could not be written; this is the usual one. */
+        var fellBack = false
+            internal set
         private var done = false
         var uri: Uri = uri
             private set
@@ -71,8 +75,8 @@ object Storage {
             runCatching {
                 when (where) {
                     Item.Where.STORE -> ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, to) }, null, null)
-                    Item.Where.TREE -> DocumentsContract.renameDocument(ctx.contentResolver, uri, to)?.let { uri = it }
-                    Item.Where.FILE -> file?.let { f -> val n = File(f.parentFile, to); if (f.renameTo(n)) { file = n; uri = Uri.fromFile(n) } }
+                    Item.Where.TREE -> DocumentsContract.renameDocument(ctx.contentResolver, uri, to)?.let { Reports.move(ctx, uri, it); uri = it }
+                    Item.Where.FILE -> file?.let { f -> val n = File(f.parentFile, to); if (f.renameTo(n)) { file = n; Reports.move(ctx, uri, Uri.fromFile(n)); uri = Uri.fromFile(n) } }
                 }
             }.onFailure { android.util.Log.w("Storage", "rename", it) }
         }
@@ -89,7 +93,7 @@ object Storage {
                     uri
                 }
                 Item.Where.TREE -> uri
-                Item.Where.FILE -> scan(ctx, file!!, mime) ?: uri
+                Item.Where.FILE -> scan(ctx, file!!, mime)?.also { Reports.move(ctx, uri, it) } ?: uri
             }
         }
 
@@ -105,6 +109,7 @@ object Storage {
         fun discard() {
             if (done) return
             done = true
+            Reports.forget(ctx, uri)
             runCatching { pfd.close() }
             runCatching {
                 when (where) {
@@ -164,6 +169,7 @@ object Storage {
         val tmp = runCatching { newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES, "${stem}_sr.mp4") }.getOrNull() ?: return src
         val ok = Remux.copy(src.pfd.fileDescriptor, tmp.pfd.fileDescriptor, progress) && tmp.playable()
         if (!ok) { tmp.discard(); return src }
+        Reports.move(ctx, src.uri, tmp.uri)
         src.discard()
         tmp.rename(src.name)
         return tmp
@@ -188,6 +194,7 @@ object Storage {
             val dst = ctx.contentResolver.insert(coll, values) ?: return null
             val ok = runCatching { ctx.contentResolver.openFileDescriptor(dst, "rw")?.use { d -> Remux.copy(it.fileDescriptor, d.fileDescriptor) } ?: false }.getOrDefault(false)
             if (!ok) { runCatching { ctx.contentResolver.delete(dst, null, null) }; return null }
+            Reports.move(ctx, uri, dst)
             runCatching { ctx.contentResolver.delete(uri, null, null) }
             runCatching { ctx.contentResolver.update(dst, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null) }
             return dst
@@ -228,13 +235,13 @@ object Storage {
                 runCatching { ctx.contentResolver.delete(uri, null, null) }
                 throw e
             }
-            return Out(ctx, uri, pfd, Item.Where.STORE, null, mime, name)
+            return Out(ctx, uri, pfd, Item.Where.STORE, null, mime, name).apply { fellBack = p.folder.isNotBlank() }
         }
         val folder = legacyDir(ctx, dir)
         folder.mkdirs()
         val file = File(folder, name)
         val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE)
-        return Out(ctx, Uri.fromFile(file), pfd, Item.Where.FILE, file, mime, name)
+        return Out(ctx, Uri.fromFile(file), pfd, Item.Where.FILE, file, mime, name).apply { fellBack = p.folder.isNotBlank() }
     }
 
     private fun canWriteShared(ctx: Context) =
@@ -276,11 +283,12 @@ object Storage {
      * Files left unfinished by a sudden stop. A recording that still plays (fragmented MP4 keeps it readable)
      * is kept and shown; the rest is removed. Returns how many recordings came back.
      */
-    fun dropBroken(ctx: Context): Int {
+    fun dropBroken(ctx: Context, before: Long): Int {
         if (Build.VERSION.SDK_INT < 29) return 0
         if (com.srrecorder.app.rec.Rec.state.value.busy) return 0
         var saved = 0
-        val cut = System.currentTimeMillis() / 1000 - 120
+        // Anything begun before this process ([before], seconds) belongs to one that is gone.
+        val cut = before
         for (coll in listOf(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY))) {
             val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED)
             val sel = "${MediaStore.MediaColumns.IS_PENDING}=1 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
@@ -408,6 +416,7 @@ object Storage {
                     Item.Where.TREE -> DocumentsContract.deleteDocument(ctx.contentResolver, it.uri)
                     Item.Where.FILE -> it.uri.path?.let { p -> File(p).delete() }
                 }
+                Reports.forget(ctx, it.uri)
             } catch (e: SecurityException) {
                 if (Build.VERSION.SDK_INT >= 30) asks += it.uri
                 else if (Build.VERSION.SDK_INT == 29 && e is RecoverableSecurityException) return e.userAction.actionIntent.intentSender
@@ -425,8 +434,8 @@ object Storage {
         return runCatching {
             when (item.where) {
                 Item.Where.STORE -> ctx.contentResolver.update(item.uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, clean) }, null, null) > 0
-                Item.Where.TREE -> DocumentsContract.renameDocument(ctx.contentResolver, item.uri, clean) != null
-                Item.Where.FILE -> item.uri.path?.let { p -> File(p).renameTo(File(File(p).parentFile, clean)) } ?: false
+                Item.Where.TREE -> DocumentsContract.renameDocument(ctx.contentResolver, item.uri, clean)?.also { Reports.move(ctx, item.uri, it) } != null
+                Item.Where.FILE -> item.uri.path?.let { p -> File(File(p).parentFile, clean).let { n -> File(p).renameTo(n).also { ok -> if (ok) Reports.move(ctx, item.uri, Uri.fromFile(n)) } } } ?: false
             }
         }.getOrDefault(false)
     }
