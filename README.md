@@ -5,7 +5,7 @@
 <p align="center">Бесплатная запись экрана для телефонов и планшетов на Android 8–17.<br>
 Без рекламы, без покупок, без сбора данных и без доступа в интернет.</p>
 
-<p align="center"><b><a href="../../releases/latest">Скачать APK</a></b> · <a href="CHANGELOG.md">Что нового</a> · <a href="#установка">Как установить</a></p>
+<p align="center"><b><a href="../../releases/latest">Скачать APK</a></b> · <a href="CHANGELOG.md">Что внутри</a> · <a href="#установка">Как установить</a></p>
 
 <p align="center">
 <img src="docs/img/videos.png" width="200" alt="Список видео">
@@ -18,7 +18,7 @@
 
 *Free screen recorder for Android 8–17. No ads, no purchases, no analytics, no internet permission. Interface in Russian and English.*
 
-Нынешняя версия: **1.5.0**.
+Версия **1.5.0**, первый публичный выпуск.
 
 ## Что умеет
 
@@ -54,7 +54,7 @@
 
 1. Скачай файл `SR-Recorder-….apk` со страницы [последней версии](../../releases/latest). «Source code» рядом с ним — исходный код, для установки он не нужен.
 2. Открой файл на телефоне и разреши установку из этого источника.
-3. Новую версию ставь поверх старой, старую не удаляй: тогда настройки сохранятся.
+3. Когда выйдет обновление, ставь его поверх, приложение не удаляй: тогда настройки сохранятся.
 
 Видео лежат в галерее, в папке `Movies/SR Recorder`.
 
