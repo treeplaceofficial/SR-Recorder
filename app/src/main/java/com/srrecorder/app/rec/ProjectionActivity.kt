@@ -106,15 +106,22 @@ class ProjectionActivity : ComponentActivity() {
 
     private fun ask() {
         val mpm = getSystemService(MediaProjectionManager::class.java)
-        val whole = prefs.now().wholeScreen
+        val p = prefs.now()
+        val whole = p.wholeScreen
+        // The button on screen stays out of the video only when one app is recorded (Android 14+):
+        // Android 17 offers that first, before it one hint is shown; the person still decides.
+        val panel = mode == CaptureService.MODE_RECORD && p.bubbleShow == 1 && !whole
+        if (panel && Build.VERSION.SDK_INT in 34..36 && !p.tipApp) {
+            Toast.makeText(this, R.string.tip_one_app, Toast.LENGTH_LONG).show()
+            com.srrecorder.app.App.app.scope.launch { prefs.update { it.copy(tipApp = true) } }
+        }
         val i = when {
             Build.VERSION.SDK_INT >= 34 && whole -> mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-            // Android 17: the dialog opens on what the settings need; the person can still pick the other.
+            // Android 17: the dialog opens on "entire screen", or on "one app" when the button must stay out of the video.
             Build.VERSION.SDK_INT >= 37 -> runCatching {
                 mpm.createScreenCaptureIntent(MediaProjectionConfig.Builder()
-                    // The button that must stay out of the video needs the recording of one app.
-                    .setInitiallySelectedSource(if (prefs.now().bubbleShow == 1 && mode == CaptureService.MODE_RECORD) MediaProjectionConfig.PROJECTION_SOURCE_APP else MediaProjectionConfig.PROJECTION_SOURCE_DISPLAY)
-                    .setAudioRequested(prefs.now().needsInner)
+                    .setInitiallySelectedSource(if (panel) MediaProjectionConfig.PROJECTION_SOURCE_APP else MediaProjectionConfig.PROJECTION_SOURCE_DISPLAY)
+                    .setAudioRequested(p.needsInner)
                     .build())
             }.getOrElse { mpm.createScreenCaptureIntent() }
             else -> mpm.createScreenCaptureIntent()

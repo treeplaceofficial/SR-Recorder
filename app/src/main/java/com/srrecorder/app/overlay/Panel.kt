@@ -94,6 +94,7 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
         )
         val tools = listOf(
             B(R.drawable.ic_shot, R.string.screenshot, Color.WHITE, OFF) { send(CaptureService.ACTION_SHOT) },
+            B(R.drawable.ic_flag, R.string.mark, Color.WHITE, OFF) { send(CaptureService.ACTION_MARK) },
             // Drawing takes the touches of the whole screen: the panel makes room for it.
             B(R.drawable.ic_brush, R.string.draw, if (s.drawOn) INK else Color.WHITE, if (s.drawOn) ON else OFF) { close(); send(CaptureService.ACTION_DRAW) },
             B(R.drawable.ic_cam, R.string.facecam, if (s.camOn) INK else Color.WHITE, if (s.camOn) ON else OFF) { send(CaptureService.ACTION_CAM) },

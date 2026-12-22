@@ -17,16 +17,23 @@ import com.srrecorder.app.R
 import com.srrecorder.app.core.Prefs
 import kotlinx.coroutines.launch
 
-/** Lines drawn with the finger; kept as paths so undo is exact. */
+/** Lines and shapes drawn with the finger; kept as paths so undo and redo are exact. */
 class DrawView(ctx: Context) : View(ctx) {
     private class Stroke(val path: Path, val paint: Paint)
 
+    /** Free line, straight line, arrow, rectangle, oval. */
+    enum class Tool { PEN, LINE, ARROW, RECT, OVAL }
+
     private val strokes = ArrayList<Stroke>()
+    private val undone = ArrayList<Stroke>()
     private var current: Stroke? = null
     private var lx = 0f
     private var ly = 0f
+    private var sx = 0f
+    private var sy = 0f
     var color = Color.RED
     var width = 8f
+    var tool = Tool.PEN
 
     private fun paint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -40,15 +47,22 @@ class DrawView(ctx: Context) : View(ctx) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val s = Stroke(Path().apply { moveTo(e.x, e.y); lineTo(e.x + 0.1f, e.y) }, paint())
-                current = s; strokes += s; lx = e.x; ly = e.y
+                undone.clear()
+                val path = if (tool == Tool.PEN) Path().apply { moveTo(e.x, e.y); lineTo(e.x + 0.1f, e.y) } else Path()
+                val s = Stroke(path, paint())
+                current = s; strokes += s; lx = e.x; ly = e.y; sx = e.x; sy = e.y
             }
             MotionEvent.ACTION_MOVE -> {
                 val s = current ?: return true
-                for (i in 0 until e.historySize) { quad(s.path, e.getHistoricalX(i), e.getHistoricalY(i)) }
-                quad(s.path, e.x, e.y)
+                if (tool == Tool.PEN) {
+                    for (i in 0 until e.historySize) { quad(s.path, e.getHistoricalX(i), e.getHistoricalY(i)) }
+                    quad(s.path, e.x, e.y)
+                } else shape(s.path, e.x, e.y)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { current?.path?.lineTo(e.x, e.y); current = null }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                current?.let { if (tool == Tool.PEN) it.path.lineTo(e.x, e.y) else shape(it.path, e.x, e.y) }
+                current = null
+            }
         }
         invalidate()
         return true
@@ -59,8 +73,29 @@ class DrawView(ctx: Context) : View(ctx) {
         lx = x; ly = y
     }
 
-    fun undo() { if (strokes.isNotEmpty()) { strokes.removeAt(strokes.size - 1); invalidate() } }
-    fun clear() { strokes.clear(); invalidate() }
+    /** The shape from where the finger went down to where it is now. */
+    private fun shape(p: Path, x: Float, y: Float) {
+        p.reset()
+        when (tool) {
+            Tool.LINE -> { p.moveTo(sx, sy); p.lineTo(x, y) }
+            Tool.ARROW -> {
+                p.moveTo(sx, sy); p.lineTo(x, y)
+                val a = kotlin.math.atan2((y - sy).toDouble(), (x - sx).toDouble())
+                val len = maxOf(width * 3.5f, 28f)
+                for (side in listOf(-1, 1)) {
+                    val b = a + Math.PI - side * Math.toRadians(28.0)
+                    p.moveTo(x, y); p.lineTo(x + (len * kotlin.math.cos(b)).toFloat(), y + (len * kotlin.math.sin(b)).toFloat())
+                }
+            }
+            Tool.RECT -> p.addRect(minOf(sx, x), minOf(sy, y), maxOf(sx, x), maxOf(sy, y), Path.Direction.CW)
+            Tool.OVAL -> p.addOval(android.graphics.RectF(minOf(sx, x), minOf(sy, y), maxOf(sx, x), maxOf(sy, y)), Path.Direction.CW)
+            Tool.PEN -> Unit
+        }
+    }
+
+    fun undo() { if (strokes.isNotEmpty()) { undone += strokes.removeAt(strokes.size - 1); invalidate() } }
+    fun redo() { if (undone.isNotEmpty()) { strokes += undone.removeAt(undone.size - 1); invalidate() } }
+    fun clear() { strokes.clear(); undone.clear(); invalidate() }
 
     override fun onDraw(c: Canvas) {
         for (s in strokes) c.drawPath(s.path, s.paint)
@@ -114,7 +149,17 @@ class DrawLayer(private val ctx: Context, p: Prefs, private val onClose: () -> U
         size.contentDescription = ctx.getString(R.string.pen_size)
         size.scaleX = 0.7f + widths.indexOf(penWidth).coerceAtLeast(0) * 0.15f; size.scaleY = size.scaleX
         row2.addView(size)
+        // The tool: a tap moves to the next one (free line, straight line, arrow, rectangle, oval).
+        val toolIcons = intArrayOf(R.drawable.ic_tool_pen, R.drawable.ic_tool_line, R.drawable.ic_tool_arrow, R.drawable.ic_tool_rect, R.drawable.ic_tool_oval)
+        lateinit var toolBtn: android.widget.ImageView
+        toolBtn = Overlay.icon(ctx, toolIcons[0], d(40f), Color.WHITE, 0x2EFFFFFF) {
+            val next = DrawView.Tool.entries[(canvas.tool.ordinal + 1) % DrawView.Tool.entries.size]
+            canvas.tool = next
+            toolBtn.setImageResource(toolIcons[next.ordinal])
+        }.apply { contentDescription = ctx.getString(R.string.draw_tool) }
+        row2.addView(toolBtn)
         row2.addView(Overlay.icon(ctx, R.drawable.ic_undo, d(40f), Color.WHITE, 0x2EFFFFFF) { canvas.undo() }.apply { contentDescription = ctx.getString(R.string.undo) })
+        row2.addView(Overlay.icon(ctx, R.drawable.ic_redo, d(40f), Color.WHITE, 0x2EFFFFFF) { canvas.redo() }.apply { contentDescription = ctx.getString(R.string.redo) })
         row2.addView(Overlay.icon(ctx, R.drawable.ic_delete, d(40f), Color.WHITE, 0x2EFFFFFF) { canvas.clear() }.apply { contentDescription = ctx.getString(R.string.clear) })
         row2.addView(Overlay.icon(ctx, R.drawable.ic_close, d(40f), Color.WHITE, 0xFFFF3B30.toInt()) { onClose() }.apply { contentDescription = ctx.getString(R.string.close) })
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {

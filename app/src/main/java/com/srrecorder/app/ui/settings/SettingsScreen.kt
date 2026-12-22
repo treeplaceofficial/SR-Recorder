@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.SettingsVoice
+import androidx.compose.material.icons.outlined.Thermostat
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.foundation.clickable
@@ -228,6 +231,12 @@ private fun Main(go: (Int) -> Unit) {
         save { it.copy(quickBubble = v) }
         if (v) BubbleService.start(ctx) else BubbleService.stop(ctx)
     }
+    // The tiles: start and screenshot from the quick settings panel, the system asks once for each.
+    ItemRow(Icons.Outlined.Dashboard, stringResource(R.string.tiles_add), stringResource(R.string.tiles_add_sub), onClick = {
+        com.srrecorder.app.tile.TileAsk.ask(ctx) { n ->
+            Toast.makeText(ctx, if (n < 0) ctx.getString(R.string.tiles_manual) else ctx.getString(R.string.tiles_done, n), Toast.LENGTH_LONG).show()
+        }
+    })
     ItemRow(Icons.Outlined.Gesture, stringResource(R.string.touches), stringResource(R.string.touches_hint), onClick = {
         if (!openIntent(ctx, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) Toast.makeText(ctx, R.string.touches_off, Toast.LENGTH_LONG).show()
     })
@@ -237,8 +246,9 @@ private fun Main(go: (Int) -> Unit) {
     Summary(plan, p)
     TestRow(p, plan)
     val known = com.srrecorder.app.rec.engine.PhoneTest.of(p, plan.hz)
-    val profiles = listOf(R.string.prof_own, R.string.prof_stable, R.string.prof_balance, R.string.prof_max).map { ctx.getString(it) }
-    ChoiceRow(Icons.Outlined.HighQuality, stringResource(R.string.profile), profiles, p.profile.coerceIn(0, 3), sub = profiles[p.profile.coerceIn(0, 3)] + "\n" + ctx.getString(listOf(R.string.prof_own_sub, R.string.prof_stable_sub, R.string.prof_balance_sub, R.string.prof_max_sub)[p.profile.coerceIn(0, 3)])) { i ->
+    val profiles = listOf(R.string.prof_own, R.string.prof_stable, R.string.prof_balance, R.string.prof_max, R.string.prof_save).map { ctx.getString(it) }
+    val profNow = p.profile.coerceIn(0, 4)
+    ChoiceRow(Icons.Outlined.HighQuality, stringResource(R.string.profile), profiles, profNow, sub = profiles[profNow] + "\n" + ctx.getString(listOf(R.string.prof_own_sub, R.string.prof_stable_sub, R.string.prof_balance_sub, R.string.prof_max_sub, R.string.prof_save_sub)[profNow])) { i ->
         save { Store.profile(it, i, known.steady()) }
     }
     // Shape of the picture: the screen's own, a common format, or the person's own size.
@@ -346,9 +356,12 @@ private fun Main(go: (Int) -> Unit) {
     }
     ChoiceRow(Icons.Outlined.Tune, stringResource(R.string.bitrate_t, ctx.getString(R.string.mbps_s, mb(plan.videoBps))), brNames, brIndex,
         disabled = brOff, headers = brHeads,
-        sub = ctx.getString(R.string.bitrate_sub) + (if (maxBr < Int.MAX_VALUE) "\n" + ctx.getString(R.string.br_limit, mb(maxBr.toLong())) else "")) { i ->
+        sub = ctx.getString(R.string.bitrate_sub) + (if (maxBr < Int.MAX_VALUE) "\n" + ctx.getString(R.string.br_limit, mb(maxBr.toLong())) else "") +
+            (if (plan.bytesPerSecond > 0) "\n" + ctx.getString(R.string.per_hour, com.srrecorder.app.ui.fmtSize(ctx, plan.bytesPerSecond * 3600)) else "")) { i ->
         if (brVals[i] == CUSTOM_BR) brEdit = true else own { it.copy(bitrate = brVals[i]) }
     }
+    // Lowering the quality is the person's choice, never done in secret.
+    SwitchRow(Icons.Outlined.Thermostat, stringResource(R.string.heat_save), stringResource(R.string.heat_save_sub), p.heatSave) { v -> save { it.copy(heatSave = v) } }
 
     // Video types: the ones this phone encodes, then the ones it lacks, greyed.
     val hevcOk = remember { Encoders.has(MediaFormat.MIMETYPE_VIDEO_HEVC) }
@@ -413,6 +426,18 @@ private fun Main(go: (Int) -> Unit) {
     }
     val raw = remember { AudioCapture.hasRaw(ctx) }
     if (p.needsMic) SwitchRow(Icons.Outlined.MicExternalOn, stringResource(R.string.raw), stringResource(if (raw) R.string.raw_sub else R.string.raw_no), p.micRaw && raw, enabled = raw) { v -> save { it.copy(micRaw = v) } }
+    if (p.needsMic) {
+        // Which microphone: the phone's choice, or one the person picks (built-in, wired, USB).
+        val inputs = remember(p.audio) { AudioCapture.inputs(ctx) }
+        if (inputs.isNotEmpty()) {
+            val names = listOf(ctx.getString(R.string.mic_auto)) + inputs.map { micName(ctx, it) }
+            val now = (inputs.indexOfFirst { it.key == p.micDevice } + 1).coerceAtLeast(0)
+            ChoiceRow(Icons.Outlined.SettingsVoice, stringResource(R.string.mic_device), names, now,
+                sub = names[now] + if (p.micDevice.isNotEmpty() && now == 0) "\n" + ctx.getString(R.string.mic_gone) else "", hint = stringResource(R.string.h2_mic_device)) { i ->
+                save { it.copy(micDevice = if (i == 0) "" else inputs[i - 1].key) }
+            }
+        }
+    }
     if (p.audio == Prefs.AUDIO_BOTH) SwitchRow(Icons.Outlined.CallSplit, stringResource(R.string.split), stringResource(R.string.split_sub), p.split) { v -> save { it.copy(split = v) } }
     if (p.needsMic) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.mic_volume), p.micBoost.toFloat(), 25f..300f, 10, { "${it.toInt()}%" }, hint = stringResource(R.string.h2_mic_volume)) { v -> save { it.copy(micBoost = v.toInt()) } }
     if (p.needsInner && Build.VERSION.SDK_INT >= 29) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.inner_volume), p.innerVolume.toFloat(), 0f..200f, 7, { "${it.toInt()}%" }, hint = stringResource(R.string.h2_inner_volume)) { v -> save { it.copy(innerVolume = v.toInt()) } }
@@ -510,7 +535,7 @@ private fun Magic() {
     val shown = p.bubbleShow > 0 && over
     SwitchRow(Icons.Outlined.Gesture, stringResource(R.string.magic_simple), stringResource(R.string.magic_simple_sub), p.simpleBubble, enabled = shown) { v -> save { it.copy(simpleBubble = v) } }
     ChoiceRow(Icons.Outlined.FormatSize, stringResource(R.string.magic_size), listOf(R.string.small, R.string.middle, R.string.big).map { ctx.getString(it) }, p.bubbleSize, enabled = shown, hint = stringResource(R.string.h2_magic_size)) { i -> save { it.copy(bubbleSize = i) } }
-    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.magic_alpha), p.bubbleAlpha, 0.2f..1f, 7, { "${(it * 100).toInt()}%" }, hint = stringResource(R.string.h2_magic_alpha)) { v -> save { it.copy(bubbleAlpha = v) } }
+    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.magic_alpha), p.bubbleAlpha.coerceIn(0.05f, 1f), 0.05f..1f, 18, { "${(it * 100).toInt()}%" }, hint = stringResource(R.string.h2_magic_alpha)) { v -> save { it.copy(bubbleAlpha = v) } }
     SwitchRow(Icons.Outlined.Lock, stringResource(R.string.lock), stringResource(R.string.lock_sub), p.bubbleLock, enabled = shown) { v -> save { it.copy(bubbleLock = v) } }
     Gap()
     Header(stringResource(R.string.h_between))
@@ -813,4 +838,15 @@ private fun IconPicker(p: Prefs) {
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
     }
+}
+
+/** A microphone's name as people know it. */
+private fun micName(ctx: Context, i: AudioCapture.Companion.Input): String = when (i.type) {
+    android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC -> ctx.getString(R.string.mic_builtin) + when (i.address.lowercase()) {
+        "bottom" -> " — " + ctx.getString(R.string.mic_bottom)
+        "top", "back" -> " — " + ctx.getString(if (i.address.lowercase() == "top") R.string.mic_top else R.string.mic_back)
+        else -> ""
+    }
+    android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> ctx.getString(R.string.mic_wired)
+    else -> ctx.getString(R.string.mic_usb) + if (i.product.isNotBlank()) " — ${i.product}" else ""
 }

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -74,7 +75,7 @@ data class Prefs(
     // first run
     val welcomed: Boolean = false,
     // 1.1: as in the original app
-    val profile: Int = 3,             // 0 own, 1 stability, 2 balance, 3 maximum for this phone
+    val profile: Int = 3,             // 0 own, 1 stability, 2 balance, 3 maximum for this phone, 4 space saving
     val prefix: String = "SR",
     val micRaw: Boolean = false,      // unprocessed microphone where the phone has it
     val split: Boolean = false,       // microphone and phone sound as two tracks
@@ -131,6 +132,15 @@ data class Prefs(
     val phoneRuns: String = "",  // what it found (Verified)
     val askedTest: String = "",  // the system on which the phone check was offered
     val killed: Int = 0,  // a recording was cut off last time: Android's reason + 100, 0 = nothing to say
+    // 1.2: TZ 3.1
+    val heatSave: Boolean = true,     // lower the bitrate step by step before the phone overheats
+    val micDevice: String = "",       // microphone: "" automatic, else "type:address" of the input
+    val bubbleXL: Float = 1f,         // the floating button's place in landscape
+    val bubbleYL: Float = 0.3f,
+    val libSort: Int = 0,             // videos: 0 newest, 1 oldest, 2 biggest, 3 longest, 4 name
+    val favs: Set<String> = emptySet(),      // favourite recordings, by file name
+    val recovered: Set<String> = emptySet(), // recordings saved after a crash, by file name
+    val tipApp: Boolean = false,      // the «one app keeps the panel out of the video» tip was shown
 ) {
     val hasAudio get() = audio != AUDIO_NONE
     val needsMic get() = audio == AUDIO_MIC || audio == AUDIO_BOTH
@@ -246,6 +256,14 @@ class Settings(private val context: Context, scope: CoroutineScope) {
         val askedTest = stringPreferencesKey("asked_test")
         val killed = intPreferencesKey("killed")
         val version = intPreferencesKey("version")
+        val heatSave = booleanPreferencesKey("heat_save")
+        val micDevice = stringPreferencesKey("mic_device")
+        val bubbleXL = floatPreferencesKey("bubble_xl")
+        val bubbleYL = floatPreferencesKey("bubble_yl")
+        val libSort = intPreferencesKey("lib_sort")
+        val favs = stringSetPreferencesKey("favs")
+        val recovered = stringSetPreferencesKey("recovered")
+        val tipApp = booleanPreferencesKey("tip_app")
     }
 
     private fun read(p: Preferences): Prefs {
@@ -334,6 +352,10 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             hzSeen = p[K.hzSeen] ?: d.hzSeen,
             // Before 1.1.6 this was a switch: what was chosen stays chosen.
             bubbleShow = p[K.bubbleShow] ?: if ((p[K.version] ?: 0) in 1..3) (if (p[K.bubble] == true) 2 else 0) else d.bubbleShow,
+            heatSave = p[K.heatSave] ?: d.heatSave, micDevice = p[K.micDevice] ?: d.micDevice,
+            bubbleXL = p[K.bubbleXL] ?: d.bubbleXL, bubbleYL = p[K.bubbleYL] ?: d.bubbleYL,
+            libSort = p[K.libSort] ?: d.libSort, favs = p[K.favs] ?: d.favs, recovered = p[K.recovered] ?: d.recovered,
+            tipApp = p[K.tipApp] ?: d.tipApp,
         )
     }
 
@@ -383,28 +405,34 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             p[K.rungSig] = n.rungSig
             p[K.hzSeen] = n.hzSeen
             p[K.bubbleShow] = n.bubbleShow
+            p[K.heatSave] = n.heatSave; p[K.micDevice] = n.micDevice; p[K.bubbleXL] = n.bubbleXL; p[K.bubbleYL] = n.bubbleYL
+            p[K.libSort] = n.libSort; p[K.favs] = n.favs; p[K.recovered] = n.recovered; p[K.tipApp] = n.tipApp
         }
     }
 
     /** Marks the settings as of this version. A phone with little memory starts with a lighter recording. */
     suspend fun migrate() {
         val light = context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
-        update { p ->
-            when {
-                p.version >= 4 -> p
-                p.version == 0 && light -> p.copy(version = 4, profile = 0, resolution = 720, fps = 30, bitrate = 0)
-                else -> p.copy(version = 4)
-            }
-        }
+        update { migrated(it, light) }
     }
 
     companion object {
+        /** The settings of an older version as this one takes them. */
+        fun migrated(p: Prefs, light: Boolean): Prefs = when {
+            p.version >= 5 -> p
+            p.version == 0 && light -> p.copy(version = 5, profile = 0, resolution = 720, fps = 30, bitrate = 0)
+            // The switch for the heat came to this line in 1.5.0: it starts as 1.4.1 worked, not from what 1.2 wrote for everybody.
+            else -> p.copy(version = 5, heatSave = true)
+        }
+
         /** Quality profiles: what each one sets. Max fps is cut to what the encoder holds when recording starts. */
         /** "Stability" is the surest step the phone check found ([steady]); before the check, 1080p at 60 in H.264. */
         fun profile(p: Prefs, which: Int, steady: com.srrecorder.app.rec.engine.Verified.Step? = null): Prefs = when (which) {
             1 -> p.copy(profile = 1, resolution = steady?.short ?: 1080, fps = steady?.fps ?: 60, bitrate = 0, codecAuto = false, hevc = steady?.mime == "video/hevc", av1 = false, engine = 0, bitrateMode = 0)
             2 -> p.copy(profile = 2, resolution = 0, fps = 60, bitrate = 0, codecAuto = true, engine = 0, bitrateMode = 0)
             3 -> p.copy(profile = 3, resolution = 0, fps = 0, bitrate = -1, codecAuto = true, engine = 0, bitrateMode = 0)
+            // Long recordings: a modest size and rate, the smaller codec, the file grows slowly.
+            4 -> p.copy(profile = 4, resolution = 720, fps = 30, bitrate = 0, codecAuto = true, engine = 0, bitrateMode = 0)
             else -> p.copy(profile = 0)
         }
     }

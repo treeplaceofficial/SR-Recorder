@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -90,6 +91,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.SearchOff
 import com.srrecorder.app.R
 import com.srrecorder.app.core.Prefs
 import com.srrecorder.app.media.Item
@@ -116,6 +126,7 @@ import com.srrecorder.app.ui.library.rememberDeleter
 import com.srrecorder.app.ui.openOverlaySettings
 import com.srrecorder.app.ui.plan
 import com.srrecorder.app.ui.prefs
+import com.srrecorder.app.ui.save
 import com.srrecorder.app.ui.theme.RecRed
 import kotlinx.coroutines.delay
 
@@ -146,6 +157,22 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
     var asking by remember { mutableStateOf<List<Item>?>(null) }
     var renaming by remember { mutableStateOf<Item?>(null) }
     var info by remember { mutableStateOf<Item?>(null) }
+    // Find, order and keep favourites: the list itself stays as it was.
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var onlyFav by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
+    val shown = remember(videos, p.libSort, query, onlyFav, p.favs) {
+        videos.filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) && (!onlyFav || it.name in p.favs) }.let { l ->
+            when (p.libSort) {
+                1 -> l.sortedBy { it.date }
+                2 -> l.sortedByDescending { it.size }
+                3 -> l.sortedByDescending { it.duration }
+                4 -> l.sortedBy { it.name.lowercase() }
+                else -> l.sortedByDescending { it.date }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (choosing) {
@@ -153,7 +180,7 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
                 stringResource(R.string.chosen, picked.size),
                 nav = { IconButton(onClick = { picked.clear() }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) } },
             ) {
-                IconButton(onClick = { picked.clear(); picked.addAll(videos.map { it.uri }) }) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
+                IconButton(onClick = { picked.clear(); picked.addAll(shown.map { it.uri }) }) { Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all)) }
                 IconButton(onClick = { Actions.share(ctx, videos.filter { it.uri in picked }) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share)) }
                 IconButton(onClick = { asking = videos.filter { it.uri in picked } }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
             }
@@ -162,7 +189,32 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer).padding(bottom = 8.dp),
         ) {
-            TopBar(stringResource(R.string.title_videos))
+            TopBar(stringResource(R.string.title_videos)) {
+                if (videos.isNotEmpty()) {
+                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                        Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, stringResource(R.string.search))
+                    }
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort)) }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            listOf(R.string.sort_new, R.string.sort_old, R.string.sort_size, R.string.sort_long, R.string.sort_name).forEachIndexed { i, r ->
+                                DropdownMenuItem(text = { Text(stringResource(r)) }, leadingIcon = { RadioButton(selected = p.libSort == i, onClick = null) },
+                                    onClick = { sortMenu = false; save { it.copy(libSort = i) } })
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text(stringResource(R.string.only_favs)) }, leadingIcon = { Checkbox(checked = onlyFav, onCheckedChange = null) },
+                                onClick = { onlyFav = !onlyFav; sortMenu = false })
+                        }
+                    }
+                }
+            }
+            AnimatedVisibility(searching, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                OutlinedTextField(
+                    query, { query = it }, singleLine = true, placeholder = { Text(stringResource(R.string.search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) }, shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             AnimatedVisibility(s.busy && s.phase != Phase.SHOOTING, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Live(s)
             }
@@ -186,7 +238,8 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
                 }
             }
             if (loaded && videos.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.VideoLibrary, stringResource(R.string.empty_videos), stringResource(R.string.empty_videos_hint)) }
-            items(videos, key = { it.uri.toString() }) { v ->
+            else if (loaded && shown.isEmpty()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.SearchOff, stringResource(R.string.nothing_found), stringResource(if (onlyFav) R.string.nothing_found_fav else R.string.nothing_found_hint)) }
+            items(shown, key = { it.uri.toString() }) { v ->
                 val on = v.uri in picked
                 VideoRow(
                     v, on, choosing,
@@ -198,6 +251,9 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
                     onInfo = { info = v },
                     onDelete = { asking = listOf(v) },
                     modifier = Modifier.animateItem(),
+                    fav = v.name in p.favs,
+                    onFav = { save { it.copy(favs = if (v.name in it.favs) it.favs - v.name else it.favs + v.name) } },
+                    note = if (v.name in p.recovered) stringResource(R.string.recovered_note) else null,
                 )
             }
         }
@@ -293,11 +349,14 @@ private fun Live(s: RecState) {
                 )
                 warn.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 2.dp)) }
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (s.marks > 0) Text(stringResource(R.string.marks_n, s.marks), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(2.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Ctl(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, stringResource(if (paused) R.string.resume else R.string.pause)) {
                         CaptureService.send(ctx, if (paused) CaptureService.ACTION_RESUME else CaptureService.ACTION_PAUSE)
                     }
                     Ctl(Icons.Outlined.ScreenshotMonitor, stringResource(R.string.screenshot)) { CaptureService.send(ctx, CaptureService.ACTION_SHOT) }
+                    Ctl(Icons.Outlined.Flag, stringResource(R.string.mark)) { CaptureService.send(ctx, CaptureService.ACTION_MARK) }
                     Ctl(Icons.Outlined.Brush, stringResource(R.string.draw), on = s.drawOn) { CaptureService.send(ctx, CaptureService.ACTION_DRAW) }
                     Ctl(Icons.Outlined.Videocam, stringResource(R.string.facecam), on = s.camOn) { CaptureService.send(ctx, CaptureService.ACTION_CAM) }
                     Spacer(Modifier.weight(1f))
@@ -313,7 +372,7 @@ private fun Live(s: RecState) {
 @Composable
 private fun Ctl(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, on: Boolean = false, onClick: () -> Unit) {
     FilledTonalIconButton(
-        onClick = onClick, modifier = Modifier.size(48.dp),
+        onClick = onClick, modifier = Modifier.size(46.dp),
         colors = if (on) IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
         else IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
     ) { Icon(icon, desc) }
@@ -328,6 +387,9 @@ fun VideoRow(
     onShare: (() -> Unit)?, onTrim: (() -> Unit)?, onRename: (() -> Unit)?, onInfo: (() -> Unit)?, onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
     badge: String? = null,
+    fav: Boolean = false,
+    onFav: (() -> Unit)? = null,
+    note: String? = null,
 ) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
@@ -354,15 +416,19 @@ fun VideoRow(
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(v.name.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (fav) Icon(Icons.Rounded.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(end = 2.dp))
+                Text(v.name.substringBeforeLast('.'), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val dims = if (v.width > 0 && v.height > 0) " · ${v.width}×${v.height}" else ""
             Text(fmtSize(ctx, v.size) + dims, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(fmtDate(ctx, v.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(fmtDate(ctx, v.date) + (note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         if (!choosing && (onShare != null || onDelete != null)) Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 onShare?.let { DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = { menu = false; it() }) }
+                onFav?.let { DropdownMenuItem(text = { Text(stringResource(if (fav) R.string.fav_off else R.string.fav_on)) }, leadingIcon = { Icon(if (fav) Icons.Rounded.Star else Icons.Outlined.StarOutline, null) }, onClick = { menu = false; it() }) }
                 onTrim?.let { DropdownMenuItem(text = { Text(stringResource(R.string.trim)) }, leadingIcon = { Icon(Icons.Outlined.ContentCut, null) }, onClick = { menu = false; it() }) }
                 onRename?.let { DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; it() }) }
                 onInfo?.let { DropdownMenuItem(text = { Text(stringResource(R.string.info)) }, leadingIcon = { Icon(Icons.Outlined.Info, null) }, onClick = { menu = false; it() }) }
