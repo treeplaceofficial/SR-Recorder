@@ -67,6 +67,39 @@ class FaceCam(
         }, ContextCompat.getMainExecutor(ctx))
     }
 
+    @Volatile private var sink: com.srrecorder.app.rec.engine.Compositor? = null
+    private var analyzer: java.util.concurrent.ExecutorService? = null
+
+    /** Draws the camera into the video as well: used when this window does not get into it. */
+    fun into(c: com.srrecorder.app.rec.engine.Compositor?) {
+        if (sink === c) return
+        val again = (sink == null) != (c == null)
+        sink = c
+        if (again) frame.post { if (shown) runCatching { bind() }.onFailure { onFail(ctx.getString(R.string.err_camera)) } }
+    }
+
+    /** The camera's pictures for the video, upright. */
+    private fun pictures(): androidx.camera.core.ImageAnalysis {
+        val ex = analyzer ?: java.util.concurrent.Executors.newSingleThreadExecutor().also { analyzer = it }
+        return androidx.camera.core.ImageAnalysis.Builder()
+            .setOutputImageFormat(androidx.camera.core.ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            .setOutputImageRotationEnabled(true)
+            .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build().also { a ->
+                a.setAnalyzer(ex) { img ->
+                    img.use {
+                        val (sw, sh) = size
+                        val pl = it.planes[0]
+                        sink?.camera(pl.buffer, it.width, it.height, pl.rowStride, com.srrecorder.app.rec.engine.Compositor.Place(
+                            if (sw > side) (lp.x.toFloat() / (sw - side)).coerceIn(0f, 1f) else 0f, if (sh > side) (lp.y.toFloat() / (sh - side)).coerceIn(0f, 1f) else 0f,
+                            side.toFloat() / minOf(sw, sh), frame.alpha, p.camShape, front))
+                    }
+                }
+            }
+    }
+
+    @Volatile private var size = Overlay.screen(ctx)
+
     private fun bind() {
         val pr = provider ?: return
         val pv = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
@@ -74,7 +107,8 @@ class FaceCam(
         val sel = if (runCatching { pr.hasCamera(want) }.getOrDefault(false)) want
         else if (front) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
         pr.unbindAll()
-        pr.bindToLifecycle(owner, sel, pv)
+        size = Overlay.screen(ctx)
+        if (sink == null) pr.bindToLifecycle(owner, sel, pv) else pr.bindToLifecycle(owner, sel, pv, pictures())
     }
 
     private fun flip() {
@@ -130,7 +164,9 @@ class FaceCam(
     fun hide() {
         if (!shown) return
         shown = false
+        sink = null
         runCatching { provider?.unbindAll() }
+        analyzer?.shutdown(); analyzer = null
         Overlay.remove(wm, frame)
     }
 }

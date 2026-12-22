@@ -176,6 +176,9 @@ private fun scan(ex: MediaExtractor, track: Int, budgetMs: Long): Scan {
     return Scan(times, bytes, keys, times.minOrNull() ?: -1, last, end, partial)
 }
 
+/** The length of a track as the file itself gives it. */
+private fun length(f: MediaFormat): Long? = runCatching { f.getLong(MediaFormat.KEY_DURATION) }.getOrNull()?.takeIf { it > 0 }
+
 private fun videoCodec(mime: String, f: MediaFormat): String {
     val name = when (mime) {
         MediaFormat.MIMETYPE_VIDEO_AVC -> "H.264"
@@ -192,6 +195,20 @@ private fun videoCodec(mime: String, f: MediaFormat): String {
         else -> null
     }
     return if (pName != null) "$name · $pName" else name
+}
+
+/** The colour marks the file carries, so that every player shows the same colours. */
+private fun colors(ctx: Context, f: MediaFormat): String? {
+    fun g(k: String) = runCatching { f.getInteger(k) }.getOrNull()
+    val std = when (g(MediaFormat.KEY_COLOR_STANDARD)) {
+        MediaFormat.COLOR_STANDARD_BT709 -> "BT.709"
+        MediaFormat.COLOR_STANDARD_BT601_PAL, MediaFormat.COLOR_STANDARD_BT601_NTSC -> "BT.601"
+        MediaFormat.COLOR_STANDARD_BT2020 -> "BT.2020"
+        else -> return null
+    }
+    val range = when (g(MediaFormat.KEY_COLOR_RANGE)) { MediaFormat.COLOR_RANGE_LIMITED -> ctx.getString(R.string.range_limited); MediaFormat.COLOR_RANGE_FULL -> ctx.getString(R.string.range_full); else -> null }
+    val tr = when (g(MediaFormat.KEY_COLOR_TRANSFER)) { MediaFormat.COLOR_TRANSFER_SDR_VIDEO -> "SDR"; MediaFormat.COLOR_TRANSFER_HLG -> "HLG"; MediaFormat.COLOR_TRANSFER_ST2084 -> "HDR10"; else -> null }
+    return listOfNotNull(std, range, tr).joinToString(" · ")
 }
 
 private fun audioCodec(mime: String, f: MediaFormat): String {
@@ -276,9 +293,10 @@ private fun facts(ctx: Context, item: Item): Facts {
                         rows += R.string.i_even to ctx.getString(R.string.i_even_off, ctx.getString(if (st.steady) R.string.i_even_yes else R.string.i_even_no), num(st.offShare * 100))
                         rows += R.string.i_video_bitrate to approx + rate(ctx, sc.bytes * 8.0 * 1_000_000 / st.durationUs)
                         if (sc.keys > 1) rows += R.string.i_keyframes to ctx.getString(R.string.i_keyframe_every, num(span / 1e6 / (sc.keys - 1)))
-                        videoUs = sc.end - sc.first + (st.durationUs - span)
+                        videoUs = length(f) ?: (sc.end - sc.first + (st.durationUs - span))
                     }
                     rows += R.string.i_codec to videoCodec(mime, f)
+                    colors(ctx, f)?.let { rows += R.string.i_color to it }
                 }
                 mime.startsWith("audio/") -> {
                     val sr = runCatching { f.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(0)
@@ -287,7 +305,7 @@ private fun facts(ctx: Context, item: Item): Facts {
                     val span = (sc.last - sc.first).coerceAtLeast(0)
                     val bps = runCatching { f.getInteger(MediaFormat.KEY_BIT_RATE).toDouble() }.getOrNull()?.takeIf { it > 0 }
                         ?: if (span > 0) sc.bytes * 8.0 * 1_000_000 * (sc.times.size - 1) / sc.times.size / span else null
-                    if (span > 0) audioUs += sc.end - sc.first + span / (sc.times.size - 1)
+                    if (span > 0) audioUs += length(f) ?: (sc.end - sc.first + span / (sc.times.size - 1))
                     sounds += listOfNotNull(
                         audioCodec(mime, f),
                         if (sr > 0) ctx.getString(R.string.khz, num(sr / 1000.0, if (sr % 1000 == 0) 0 else 1)) else null,
@@ -309,6 +327,11 @@ private fun facts(ctx: Context, item: Item): Facts {
     } catch (_: Exception) {
     } finally { runCatching { ex.release() } }
     if (dur > 0 && item.size > 0) rows += R.string.i_bitrate to rate(ctx, item.size * 8.0 * 1000 / dur)
+    // In plain words, only when there is something to tell.
+    com.srrecorder.app.rec.Reports.of(ctx, item.uri)?.let { j ->
+        listOfNotNull(j.repeats()?.let { ctx.getString(R.string.note_repeats, it) }, j.lowered()?.let { ctx.getString(R.string.note_lowered, num(it, 0)) })
+            .takeIf { it.isNotEmpty() }?.let { rows += R.string.i_note to it.joinToString("\n") }
+    }
     rows += R.string.i_format to ctx.getString(if (fragmented(ctx, item)) R.string.fmt_mp4_safe else R.string.fmt_mp4)
     folder(ctx, item)?.let { rows += R.string.i_folder to it }
     return Facts(rows)

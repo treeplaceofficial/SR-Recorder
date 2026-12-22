@@ -114,9 +114,11 @@ import com.srrecorder.app.core.Prefs
 import com.srrecorder.app.core.Settings as Store
 import com.srrecorder.app.media.Storage
 import com.srrecorder.app.rec.Watermark
-import com.srrecorder.app.rec.engine.Quality
 import com.srrecorder.app.overlay.Overlay
 import com.srrecorder.app.rec.BubbleService
+import com.srrecorder.app.rec.engine.Quality
+import com.srrecorder.app.rec.engine.Rates
+import com.srrecorder.app.rec.engine.Verified
 import com.srrecorder.app.rec.Rec
 import com.srrecorder.app.rec.engine.AudioCapture
 import com.srrecorder.app.rec.engine.Encoders
@@ -141,7 +143,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val FPS = listOf(0, 15, 24, 25, 30, 48, 50, 60, 72, 90, 120, 144, 165, 240)
+private class FpsMenu(val values: List<Int>, val names: List<String>, val off: Set<Int>, val heads: Map<Int, String>)
 private const val CUSTOM_BR = -2
 private val BITRATE = listOf(-1, 0, 1000, 2000, 4000, 6000, 8000, 10000, 12000, 16000, 20000, 25000, 30000, 40000, 50000, 60000, 80000, 100000, 120000, 150000, 200000, CUSTOM_BR)
 private val KEYS = listOf(1, 2, 3, 5)
@@ -210,17 +212,18 @@ private fun Main(go: (Int) -> Unit) {
     var sizeEdit by remember { mutableStateOf(false) }
     var brEdit by remember { mutableStateOf(false) }
 
+    val over = Overlay.possible(ctx)
     if (busy) Text(stringResource(R.string.settings_busy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
 
     Header(stringResource(R.string.h_control))
     ChoiceRow(Icons.Outlined.Timer, stringResource(R.string.countdown), COUNT.map { if (it == 0) ctx.getString(R.string.off) else ctx.getString(R.string.seconds, it) }, COUNT.indexOf(p.countdown).coerceAtLeast(0),
-        sub = if (p.countdown == 0) ctx.getString(R.string.off) else ctx.getString(R.string.current, ctx.getString(R.string.seconds, p.countdown))) { i -> save { it.copy(countdown = COUNT[i]) } }
+        sub = if (p.countdown == 0) ctx.getString(R.string.off) else ctx.getString(R.string.current, ctx.getString(R.string.seconds, p.countdown)), hint = stringResource(R.string.h2_countdown)) { i -> save { it.copy(countdown = COUNT[i]) } }
     ChoiceRow(Icons.Outlined.Memory, stringResource(R.string.engine), listOf(ctx.getString(R.string.engine_codec), ctx.getString(R.string.engine_recorder)), p.engine,
-        sub = ctx.getString(if (p.engine == 0) R.string.engine_codec else R.string.engine_recorder) + if (p.engine == 1 && p.needsInner) "\n" + ctx.getString(R.string.engine_inner) else "") { i -> own { it.copy(engine = i) } }
+        sub = ctx.getString(if (p.engine == 0) R.string.engine_codec else R.string.engine_recorder) + if (p.engine == 1 && p.needsInner) "\n" + ctx.getString(R.string.engine_inner) else "", hint = stringResource(R.string.h2_engine)) { i -> own { it.copy(engine = i) } }
     ItemRow(Icons.Outlined.AutoFixHigh, stringResource(R.string.magic), stringResource(R.string.magic_sub), onClick = { go(MAGIC) })
     ItemRow(Icons.Outlined.StopCircle, stringResource(R.string.stop_options), stringResource(R.string.stop_options_sub), onClick = { go(STOPPING) })
-    SwitchRow(Icons.Outlined.MobileOff, stringResource(R.string.pause_screen_off), null, p.screenOff == 1) { v -> save { it.copy(screenOff = if (v) 1 else 0) } }
-    SwitchRow(Icons.Outlined.TouchApp, stringResource(R.string.quick_btn), stringResource(R.string.quick_hint), p.quickBubble) { v ->
+    SwitchRow(Icons.Outlined.MobileOff, stringResource(R.string.pause_screen_off), stringResource(R.string.pause_screen_off_sub) + if (Build.VERSION.SDK_INT >= 35) "\n" + stringResource(R.string.lock_note) else "", p.screenOff == 1) { v -> save { it.copy(screenOff = if (v) 1 else 0) } }
+    SwitchRow(Icons.Outlined.TouchApp, stringResource(R.string.quick_btn), stringResource(if (over) R.string.quick_hint else R.string.no_overlays_sub), p.quickBubble && over, enabled = over) { v ->
         if (v && !Overlay.can(ctx)) { openOverlaySettings(ctx); return@SwitchRow }
         save { it.copy(quickBubble = v) }
         if (v) BubbleService.start(ctx) else BubbleService.stop(ctx)
@@ -233,9 +236,10 @@ private fun Main(go: (Int) -> Unit) {
     Header(stringResource(R.string.h_video))
     Summary(plan, p)
     TestRow(p, plan)
+    val known = com.srrecorder.app.rec.engine.PhoneTest.of(p, plan.hz)
     val profiles = listOf(R.string.prof_own, R.string.prof_stable, R.string.prof_balance, R.string.prof_max).map { ctx.getString(it) }
     ChoiceRow(Icons.Outlined.HighQuality, stringResource(R.string.profile), profiles, p.profile.coerceIn(0, 3), sub = profiles[p.profile.coerceIn(0, 3)] + "\n" + ctx.getString(listOf(R.string.prof_own_sub, R.string.prof_stable_sub, R.string.prof_balance_sub, R.string.prof_max_sub)[p.profile.coerceIn(0, 3)])) { i ->
-        save { Store.profile(it, i) }
+        save { Store.profile(it, i, known.steady()) }
     }
     // Shape of the picture: the screen's own, a common format, or the person's own size.
     val aspectNames = Quality.ASPECTS.mapIndexed { i, a ->
@@ -246,13 +250,13 @@ private fun Main(go: (Int) -> Unit) {
         }
     }
     ChoiceRow(Icons.Outlined.Crop, stringResource(R.string.aspect), aspectNames, p.aspect.coerceIn(0, Quality.CUSTOM),
-        sub = aspectNames[p.aspect.coerceIn(0, Quality.CUSTOM)] + " · ${plan.w}×${plan.h}") { i ->
+        sub = aspectNames[p.aspect.coerceIn(0, Quality.CUSTOM)] + " · ${plan.w}×${plan.h}", hint = stringResource(R.string.h2_aspect)) { i ->
         save { it.copy(aspect = i) }
         if (i == Quality.CUSTOM) sizeEdit = true
     }
     if (p.aspect != 0) ChoiceRow(Icons.Outlined.FitScreen, stringResource(R.string.fit_mode), listOf(ctx.getString(R.string.fit_crop), ctx.getString(R.string.fit_bars)), p.fit.coerceIn(0, 1),
         sub = ctx.getString(if (p.fit == 0) R.string.fit_crop_sub else R.string.fit_bars_sub)) { i -> save { it.copy(fit = i) } }
-    if (p.aspect == Quality.CUSTOM) ItemRow(Icons.Outlined.AspectRatio, stringResource(R.string.custom_size), "${p.customW}×${p.customH}", onClick = { sizeEdit = true })
+    if (p.aspect == Quality.CUSTOM) ItemRow(Icons.Outlined.AspectRatio, stringResource(R.string.custom_size), "${p.customW}×${p.customH}\n" + stringResource(R.string.custom_size_sub), onClick = { sizeEdit = true })
     else {
         val screen = remember { com.srrecorder.app.ui.screenSize(ctx) }
         // The screen first, then smaller sizes, and sizes above the screen last under their own caption.
@@ -275,34 +279,43 @@ private fun Main(go: (Int) -> Unit) {
         val resNow = resOrder.indexOf(p.resolution).coerceAtLeast(0)
         val upNow = plan.q.upscaled || minOf(plan.w, plan.h) > minOf(screen.w, screen.h) + 2
         ChoiceRow(Icons.Outlined.AspectRatio, stringResource(R.string.resolution), resNames, resNow, headers = resHeaders,
-            sub = resNames[resNow].replace(" — ", " · ") + if (upNow) "\n" + ctx.getString(R.string.res_up_sub) else "") { i ->
+            sub = resNames[resNow].replace(" — ", " · ") + if (upNow) "\n" + ctx.getString(R.string.res_up_sub) else "", hint = stringResource(R.string.h2_resolution)) { i ->
             own { it.copy(resolution = resOrder[i]) }
         }
     }
-    if (p.aspect == 0) ChoiceRow(Icons.Outlined.ScreenRotation, stringResource(R.string.orientation), listOf(ctx.getString(R.string.or_auto), ctx.getString(R.string.or_portrait), ctx.getString(R.string.or_landscape)), p.orientation) { i ->
+    if (p.aspect == 0) ChoiceRow(Icons.Outlined.ScreenRotation, stringResource(R.string.orientation), listOf(ctx.getString(R.string.or_auto), ctx.getString(R.string.or_portrait), ctx.getString(R.string.or_landscape)), p.orientation, hint = stringResource(R.string.h2_orientation)) { i ->
         save { it.copy(orientation = i) }
     }
     // Every menu reads the same way: what this phone does, best first; what goes beyond it, below under a caption.
     val hz = plan.hz
-    val fpsTop = minOf(hz, plan.caps?.maxFps ?: hz)
-    val fpsMenu = remember(fpsTop, hz, plan.caps?.maxFps) {
-        val inside = (FPS.filter { it in 1 until fpsTop } + fpsTop).distinct().sortedDescending()
-        val above = FPS.filter { it > fpsTop }
-        val names = inside.map { f -> if (f == fpsTop) ctx.getString(R.string.fps_top, f) else "$f FPS" } +
-            above.map { f -> if (f > hz + 1) ctx.getString(R.string.fps_screen, f, hz) else ctx.getString(R.string.fps_no, f) }
-        // The top one is "the phone's maximum": stored as 0, so another phone gets its own.
-        Triple(inside.map { if (it == fpsTop) 0 else it } + above, names, if (above.isEmpty()) emptyMap() else mapOf(inside.size to ctx.getString(R.string.fps_up_header)))
+    val encMax = plan.caps?.maxFps ?: hz
+    // Every rate the screen has at this resolution, the usual ones up to it, and above it the rest in grey with the reason.
+    val fpsMenu = remember(hz, encMax, plan.w, plan.h, p.hzSeen) {
+        val rows = Rates.list(Quality.rates(ctx), p.hzSeen, encMax)
+        val inside = rows.filter { it.why != Rates.Why.SCREEN }.sortedByDescending { it.fps }
+        val above = rows.filter { it.why == Rates.Why.SCREEN }.sortedBy { it.fps }
+        // Where the encoder is the limit, the way out is a smaller picture: name the first one that works.
+        fun wayOut(f: Int): String {
+            val short = minOf(plan.w, plan.h)
+            val size = listOf(1440, 1080, 720, 540).firstOrNull { s ->
+                s < short && (com.srrecorder.app.rec.engine.Encoders.caps(plan.q.mime, plan.w * s / short and 1.inv(), plan.h * s / short and 1.inv())?.maxFps ?: 0) >= f
+            }
+            return if (size != null) ctx.getString(R.string.fps_at, f, "${size}p") else ctx.getString(R.string.fps_no, f)
+        }
+        val names = inside.map { r -> if (r.why == Rates.Why.ENCODER) wayOut(r.fps) else if (r.fps == hz) ctx.getString(R.string.fps_top, r.fps) else "${r.fps} FPS" } +
+            above.map { r -> ctx.getString(R.string.fps_screen, r.fps, hz) }
+        val off = (inside + above).withIndex().filter { it.value.why != Rates.Why.OK }.map { it.index }.toSet()
+        FpsMenu((inside + above).map { if (it.fps == hz && it.why == Rates.Why.OK) 0 else it.fps }, names, off, if (above.isEmpty()) emptyMap() else mapOf(inside.size to ctx.getString(R.string.fps_up_header)))
     }
-    val (fpsVals, fpsNames, fpsHeads) = fpsMenu
-    val fpsNow = fpsVals.indexOf(if (p.fps == fpsTop) 0 else p.fps).let { if (it < 0) 0 else it }
+    val fpsNow = fpsMenu.values.indexOf(if (p.fps >= hz) 0 else p.fps)
     val fpsSub = when {
-        p.fps == 0 || p.fps == fpsTop -> ctx.getString(R.string.fps_sub_max)
-        p.fps > hz + 1 -> ctx.getString(R.string.fps_sub_screen, hz)
-        (plan.caps?.maxFps ?: 9999) < p.fps -> ctx.getString(R.string.fps_sub_no)
+        p.fps > hz -> ctx.getString(R.string.fps_sub_screen, hz)
+        p.fps == 0 || p.fps == hz -> ctx.getString(R.string.fps_sub_max)
+        encMax < p.fps -> ctx.getString(R.string.fps_sub_no)
         else -> ctx.getString(R.string.fps_sub_ok)
-    }
-    ChoiceRow(Icons.Outlined.Speed, stringResource(R.string.fps_t2, if (p.fps == 0) plan.fps else p.fps), fpsNames, fpsNow, headers = fpsHeads, sub = fpsSub) { i -> own { it.copy(fps = fpsVals[i]) } }
-    SwitchRow(Icons.Outlined.Timer, stringResource(R.string.cfr), stringResource(R.string.cfr_sub), p.cfr) { v -> save { it.copy(cfr = v) } }
+    } + if (p.rungText.isNotEmpty() && p.rungSig == Quality.rungSig(plan.q, p)) "\n" + ctx.getString(R.string.rung_mark, p.rungText) else ""
+    ChoiceRow(Icons.Outlined.Speed, stringResource(R.string.fps_t2, if (p.fps == 0) plan.fps else minOf(p.fps, hz)), fpsMenu.names, fpsNow, headers = fpsMenu.heads, disabled = fpsMenu.off, sub = fpsSub, hint = stringResource(R.string.h2_fps_t2)) { i -> own { it.copy(fps = fpsMenu.values[i]) } }
+    SwitchRow(Icons.Outlined.Timer, stringResource(R.string.cfr), stringResource(if (p.cfr) R.string.cfr_on else R.string.cfr_off) + if (p.cfr && p.engine == 1) "\n" + stringResource(R.string.cfr_engine) else "", p.cfr) { v -> save { it.copy(cfr = v) } }
 
     val maxBr = plan.caps?.maxBitrate ?: Int.MAX_VALUE
     val mb = { bps: Long -> String.format(Locale.US, if (bps < 10_000_000) "%.1f" else "%.0f", bps / 1e6) }
@@ -358,7 +371,7 @@ private fun Main(go: (Int) -> Unit) {
     val codecKey = when { p.codecAuto -> 0; p.av1 && av1Ok -> 3; p.hevc && hevcOk -> 2; else -> 1 }
     val codecIndex = codecList.indexOfFirst { it.key == codecKey }.coerceAtLeast(0)
     ChoiceRow(Icons.Outlined.VideoSettings, stringResource(R.string.codec), codecList.map { it.name }, codecIndex, disabled = codecOff, headers = codecHeads,
-        sub = codecList[codecIndex].name + (plan.caps?.let { "\n" + ctx.getString(if (it.hardware) R.string.enc_hw else R.string.enc_sw, it.name) } ?: "")) { i ->
+        sub = codecList[codecIndex].name + (plan.caps?.let { "\n" + ctx.getString(if (it.hardware) R.string.enc_hw else R.string.enc_sw, it.name) } ?: ""), hint = stringResource(R.string.h2_codec)) { i ->
         val k = codecList[i].key
         own { it.copy(codecAuto = k == 0, hevc = k == 2, av1 = k == 3) }
     }
@@ -369,7 +382,7 @@ private fun Main(go: (Int) -> Unit) {
     val modeIndex = modeList.indexOfFirst { it.first == p.bitrateMode.coerceIn(0, 2) }.coerceAtLeast(0)
     ChoiceRow(Icons.Outlined.Equalizer, stringResource(R.string.bitrate_mode), modeList.map { it.second }, modeIndex,
         disabled = modeList.indices.filter { modeList[it].first in modeNo }.toSet(), headers = modeHeads,
-        sub = modeList[modeIndex].second + if (p.bitrateMode in modeNo) "\n" + ctx.getString(R.string.mode_fallback) else "") { i -> own { it.copy(bitrateMode = modeList[i].first) } }
+        sub = modeList[modeIndex].second + if (p.bitrateMode in modeNo) "\n" + ctx.getString(R.string.mode_fallback) else "", hint = stringResource(R.string.h2_bitrate_mode)) { i -> own { it.copy(bitrateMode = modeList[i].first) } }
     ChoiceRow(Icons.Outlined.Key, stringResource(R.string.key_interval), KEYS.map { ctx.getString(R.string.key_every, it) }, KEYS.indexOf(p.keySec).coerceAtLeast(0),
         sub = ctx.getString(R.string.key_every, p.keySec) + "\n" + ctx.getString(R.string.key_sub)) { i -> save { it.copy(keySec = KEYS[i]) } }
     if (Build.VERSION.SDK_INT >= 34) SwitchRow(Icons.Outlined.Fullscreen, stringResource(R.string.whole_screen), stringResource(R.string.whole_screen_hint), p.wholeScreen) { v -> save { it.copy(wholeScreen = v) } }
@@ -378,11 +391,11 @@ private fun Main(go: (Int) -> Unit) {
     Header(stringResource(R.string.h_files))
     val now = remember { Date() }
     val stamp = { pat: String -> SimpleDateFormat(pat, Locale.US).format(now) }
-    ChoiceRow(Icons.Outlined.VideoFile, stringResource(R.string.name_format), PATTERNS.map { stamp(it) }, PATTERNS.indexOf(p.namePattern).coerceAtLeast(0), sub = p.namePattern) { i -> save { it.copy(namePattern = PATTERNS[i]) } }
-    ItemRow(Icons.Outlined.TextFields, stringResource(R.string.prefix), (p.prefix.ifBlank { "—" }) + " → " + (if (p.prefix.isBlank()) "" else p.prefix.trim() + "_") + stamp(p.namePattern) + ".mp4", onClick = { prefixEdit = true })
+    ChoiceRow(Icons.Outlined.VideoFile, stringResource(R.string.name_format), PATTERNS.map { stamp(it) }, PATTERNS.indexOf(p.namePattern).coerceAtLeast(0), sub = p.namePattern, hint = stringResource(R.string.h2_name_format)) { i -> save { it.copy(namePattern = PATTERNS[i]) } }
+    ItemRow(Icons.Outlined.TextFields, stringResource(R.string.prefix), (p.prefix.ifBlank { "—" }) + " → " + (if (p.prefix.isBlank()) "" else p.prefix.trim() + "_") + stamp(p.namePattern) + ".mp4\n" + stringResource(R.string.prefix_sub), onClick = { prefixEdit = true })
     val tree = if (Storage.treeUsable(ctx, p.folder)) Storage.treeName(ctx, p.folder) else null
-    ItemRow(Icons.Outlined.Folder, stringResource(R.string.folder), tree ?: stringResource(R.string.folder_default), onClick = { runCatching { folder.launch(null) } })
-    if (tree != null) ItemRow(Icons.Outlined.Restore, stringResource(R.string.folder_reset), stringResource(R.string.folder_default), onClick = { save { it.copy(folder = "") }; Lib.refresh(ctx) })
+    ItemRow(Icons.Outlined.Folder, stringResource(R.string.folder), (tree ?: stringResource(R.string.folder_default)) + "\n" + stringResource(R.string.folder_sub), onClick = { runCatching { folder.launch(null) } })
+    if (tree != null) ItemRow(Icons.Outlined.Restore, stringResource(R.string.folder_reset), stringResource(R.string.folder_reset_sub), onClick = { save { it.copy(folder = "") }; Lib.refresh(ctx) })
     SwitchRow(Icons.Outlined.Shield, stringResource(R.string.safe_file), stringResource(R.string.safe_file_sub), p.safeFile) { v -> save { it.copy(safeFile = v) } }
 
     Gap()
@@ -393,19 +406,19 @@ private fun Main(go: (Int) -> Unit) {
     }
     val src = listOf(R.string.audio_mic_long, R.string.audio_inner_long, R.string.audio_both_long).map { ctx.getString(it) }
     ChoiceRow(Icons.Outlined.SpeakerGroup, stringResource(R.string.source), src, (p.audio - 1).coerceAtLeast(0), enabled = p.hasAudio,
-        disabled = if (Build.VERSION.SDK_INT < 29) setOf(1, 2) else emptySet(),
-        sub = if (p.hasAudio) src[(p.audio - 1).coerceAtLeast(0)] + if (p.needsInner) "\n" + ctx.getString(R.string.inner_hint) else "" else null) { i ->
+        disabled = if (Build.VERSION.SDK_INT < 29) setOf(1, 2) else emptySet(), headers = if (Build.VERSION.SDK_INT < 29) mapOf(1 to ctx.getString(R.string.rd_inner_no)) else emptyMap(),
+        sub = if (p.hasAudio) src[(p.audio - 1).coerceAtLeast(0)] + if (p.needsInner) "\n" + ctx.getString(R.string.inner_hint) else "" else null, hint = stringResource(R.string.h2_source)) { i ->
         save { it.copy(audio = i + 1) }
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
     }
     val raw = remember { AudioCapture.hasRaw(ctx) }
     if (p.needsMic) SwitchRow(Icons.Outlined.MicExternalOn, stringResource(R.string.raw), stringResource(if (raw) R.string.raw_sub else R.string.raw_no), p.micRaw && raw, enabled = raw) { v -> save { it.copy(micRaw = v) } }
     if (p.audio == Prefs.AUDIO_BOTH) SwitchRow(Icons.Outlined.CallSplit, stringResource(R.string.split), stringResource(R.string.split_sub), p.split) { v -> save { it.copy(split = v) } }
-    if (p.needsMic) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.mic_volume), p.micBoost.toFloat(), 25f..300f, 10, { "${it.toInt()}%" }) { v -> save { it.copy(micBoost = v.toInt()) } }
-    if (p.needsInner && Build.VERSION.SDK_INT >= 29) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.inner_volume), p.innerVolume.toFloat(), 0f..200f, 7, { "${it.toInt()}%" }) { v -> save { it.copy(innerVolume = v.toInt()) } }
+    if (p.needsMic) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.mic_volume), p.micBoost.toFloat(), 25f..300f, 10, { "${it.toInt()}%" }, hint = stringResource(R.string.h2_mic_volume)) { v -> save { it.copy(micBoost = v.toInt()) } }
+    if (p.needsInner && Build.VERSION.SDK_INT >= 29) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.inner_volume), p.innerVolume.toFloat(), 0f..200f, 7, { "${it.toInt()}%" }, hint = stringResource(R.string.h2_inner_volume)) { v -> save { it.copy(innerVolume = v.toInt()) } }
     if (p.needsMic && remember { android.media.audiofx.NoiseSuppressor.isAvailable() }) SwitchRow(Icons.Outlined.Mic, stringResource(R.string.mic_clean), stringResource(R.string.mic_clean_sub), p.micClean) { v -> save { it.copy(micClean = v) } }
     val acNames = listOf(ctx.getString(R.string.ac_lc), ctx.getString(R.string.ac_he))
-    ChoiceRow(Icons.Outlined.AudioFile, stringResource(R.string.audio_codec), acNames, p.audioCodec.coerceIn(0, 1), enabled = p.hasAudio) { i -> save { it.copy(audioCodec = i) } }
+    ChoiceRow(Icons.Outlined.AudioFile, stringResource(R.string.audio_codec), acNames, p.audioCodec.coerceIn(0, 1), enabled = p.hasAudio, hint = stringResource(R.string.h2_audio_codec)) { i -> save { it.copy(audioCodec = i) } }
     val abrNow = if (p.audioCodec == 1) p.audioBitrate.coerceIn(32, 128) else p.audioBitrate
     val he = p.audioCodec == 1
     val abrIn = ABR.filter { !he || it <= 128 }.sortedDescending()
@@ -416,20 +429,20 @@ private fun Main(go: (Int) -> Unit) {
         disabled = abrOut.map { abrList.indexOf(it) }.toSet(), headers = if (abrOut.isEmpty()) emptyMap() else mapOf(abrIn.size to ctx.getString(R.string.ac_he_header)),
         sub = stringResource(R.string.audio_bitrate_sub)) { i -> save { it.copy(audioBitrate = abrList[i]) } }
     val rates = RATES.sortedDescending()
-    ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.sample_rate), rates.map { ctx.getString(R.string.hz_f, it) + if (it == 48000) " — " + ctx.getString(R.string.rate_best) else "" }, rates.indexOf(p.sampleRate).coerceAtLeast(0), enabled = p.hasAudio) { i -> save { it.copy(sampleRate = rates[i]) } }
-    ChoiceRow(Icons.Outlined.SpeakerGroup, stringResource(R.string.channel), listOf(ctx.getString(R.string.mono), ctx.getString(R.string.stereo)), if (p.stereo) 1 else 0, enabled = p.hasAudio) { i -> save { it.copy(stereo = i == 1) } }
+    ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.sample_rate), rates.map { ctx.getString(R.string.hz_f, it) + if (it == 48000) " — " + ctx.getString(R.string.rate_best) else "" }, rates.indexOf(p.sampleRate).coerceAtLeast(0), enabled = p.hasAudio, hint = stringResource(R.string.h2_sample_rate)) { i -> save { it.copy(sampleRate = rates[i]) } }
+    ChoiceRow(Icons.Outlined.SpeakerGroup, stringResource(R.string.channel), listOf(ctx.getString(R.string.mono), ctx.getString(R.string.stereo)), if (p.stereo) 1 else 0, enabled = p.hasAudio, hint = stringResource(R.string.h2_channel)) { i -> save { it.copy(stereo = i == 1) } }
 
     Gap()
     Header(stringResource(R.string.h_camera))
-    SwitchRow(Icons.Outlined.Videocam, stringResource(R.string.cam_on), stringResource(R.string.cam_hint), p.cam) { v ->
+    SwitchRow(Icons.Outlined.Videocam, stringResource(R.string.cam_on), stringResource(if (over) R.string.cam_hint else R.string.no_overlays_sub), p.cam && over, enabled = over) { v ->
         save { it.copy(cam = v) }
         if (v && ctx.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) perms.launch(arrayOf(Manifest.permission.CAMERA))
         if (v && !Overlay.can(ctx)) openOverlaySettings(ctx)
     }
-    ChoiceRow(Icons.Outlined.CameraFront, stringResource(R.string.cam_which), listOf(ctx.getString(R.string.cam_front), ctx.getString(R.string.cam_back)), if (p.camFront) 0 else 1) { i -> save { it.copy(camFront = i == 0) } }
-    ChoiceRow(Icons.Outlined.CropSquare, stringResource(R.string.cam_shape), listOf(ctx.getString(R.string.cam_circle), ctx.getString(R.string.cam_rounded), ctx.getString(R.string.cam_square)), p.camShape.coerceIn(0, 2)) { i -> save { it.copy(camShape = i) } }
-    SliderRow(Icons.Outlined.PhotoSizeSelectLarge, stringResource(R.string.cam_size), p.camPct.toFloat(), 10f..70f, 11, { "${it.toInt()}%" }) { v -> save { it.copy(camPct = v.toInt()) } }
-    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.cam_alpha), p.camAlpha, 0.3f..1f, 6, { "${(it * 100).toInt()}%" }) { v -> save { it.copy(camAlpha = v) } }
+    ChoiceRow(Icons.Outlined.CameraFront, stringResource(R.string.cam_which), listOf(ctx.getString(R.string.cam_front), ctx.getString(R.string.cam_back)), if (p.camFront) 0 else 1, hint = stringResource(R.string.h2_cam_which)) { i -> save { it.copy(camFront = i == 0) } }
+    ChoiceRow(Icons.Outlined.CropSquare, stringResource(R.string.cam_shape), listOf(ctx.getString(R.string.cam_circle), ctx.getString(R.string.cam_rounded), ctx.getString(R.string.cam_square)), p.camShape.coerceIn(0, 2), hint = stringResource(R.string.h2_cam_shape)) { i -> save { it.copy(camShape = i) } }
+    SliderRow(Icons.Outlined.PhotoSizeSelectLarge, stringResource(R.string.cam_size), p.camPct.toFloat(), 10f..70f, 11, { "${it.toInt()}%" }, hint = stringResource(R.string.h2_cam_size)) { v -> save { it.copy(camPct = v.toInt()) } }
+    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.cam_alpha), p.camAlpha, 0.3f..1f, 6, { "${(it * 100).toInt()}%" }, hint = stringResource(R.string.h2_cam_alpha)) { v -> save { it.copy(camAlpha = v) } }
 
     Gap()
     Header(stringResource(R.string.h_overlay))
@@ -443,14 +456,14 @@ private fun Main(go: (Int) -> Unit) {
 
     Gap()
     Header(stringResource(R.string.h_shots))
-    ChoiceRow(Icons.Outlined.Image, stringResource(R.string.shot_format), listOf("PNG", "JPEG", "WebP"), p.shotFormat) { i -> save { it.copy(shotFormat = i) } }
-    if (p.shotFormat != 0) SliderRow(Icons.Outlined.ScreenshotMonitor, stringResource(R.string.shot_quality), p.shotQuality.toFloat(), 50f..100f, 9, { "${it.toInt()}" }) { v -> save { it.copy(shotQuality = v.toInt()) } }
+    ChoiceRow(Icons.Outlined.Image, stringResource(R.string.shot_format), listOf("PNG", "JPEG", "WebP"), p.shotFormat, hint = stringResource(R.string.h2_shot_format)) { i -> save { it.copy(shotFormat = i) } }
+    if (p.shotFormat != 0) SliderRow(Icons.Outlined.ScreenshotMonitor, stringResource(R.string.shot_quality), p.shotQuality.toFloat(), 50f..100f, 9, { "${it.toInt()}" }, hint = stringResource(R.string.h2_shot_quality)) { v -> save { it.copy(shotQuality = v.toInt()) } }
 
     Gap()
     Header(stringResource(R.string.h_other))
     val night = listOf(R.string.theme_system, R.string.theme_light, R.string.theme_dark, R.string.theme_amoled).map { ctx.getString(it) }
     val nightNow = if (p.black && p.theme != 1) 3 else p.theme
-    ChoiceRow(Icons.Outlined.DarkMode, stringResource(R.string.theme_t), night, nightNow) { i ->
+    ChoiceRow(Icons.Outlined.DarkMode, stringResource(R.string.theme_t), night, nightNow, hint = stringResource(R.string.h2_theme_t)) { i ->
         save { it.copy(theme = if (i == 3) 2 else i, black = i == 3) }
     }
     if (Build.VERSION.SDK_INT >= 31) SwitchRow(Icons.Outlined.Palette, stringResource(R.string.dynamic), stringResource(R.string.dynamic_hint), p.dynamic) { v -> save { it.copy(dynamic = v) } }
@@ -487,17 +500,21 @@ private fun Magic() {
     val ctx = LocalContext.current
     val p = prefs()
     Header(stringResource(R.string.magic))
-    SwitchRow(Icons.Outlined.Layers, stringResource(R.string.magic_show), stringResource(R.string.magic_show_sub), p.bubble) { v ->
-        save { it.copy(bubble = v) }
-        if (v && !Overlay.can(ctx)) openOverlaySettings(ctx)
+    val over = Overlay.possible(ctx)
+    val shows = listOf(R.string.magic_v0, R.string.magic_v1, R.string.magic_v2).map { ctx.getString(it) }
+    ChoiceRow(Icons.Outlined.Layers, stringResource(R.string.magic_show), shows, p.bubbleShow, enabled = over, sub = if (!over) stringResource(R.string.no_overlays_sub) else shows[p.bubbleShow.coerceIn(0, 2)].substringBefore(" — ") + "\n" +
+        stringResource(R.string.magic_whole_tip) + (if (p.bubbleShow == 1 && p.wholeScreen) "\n" + stringResource(R.string.magic_only_whole) else "")) { i ->
+        save { it.copy(bubbleShow = i) }
+        if (i > 0 && !Overlay.can(ctx)) openOverlaySettings(ctx)
     }
-    SwitchRow(Icons.Outlined.Gesture, stringResource(R.string.magic_simple), stringResource(R.string.magic_simple_sub), p.simpleBubble, enabled = p.bubble) { v -> save { it.copy(simpleBubble = v) } }
-    ChoiceRow(Icons.Outlined.FormatSize, stringResource(R.string.magic_size), listOf(R.string.small, R.string.middle, R.string.big).map { ctx.getString(it) }, p.bubbleSize, enabled = p.bubble) { i -> save { it.copy(bubbleSize = i) } }
-    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.magic_alpha), p.bubbleAlpha, 0.2f..1f, 7, { "${(it * 100).toInt()}%" }) { v -> save { it.copy(bubbleAlpha = v) } }
-    SwitchRow(Icons.Outlined.Lock, stringResource(R.string.lock), stringResource(R.string.lock_sub), p.bubbleLock, enabled = p.bubble) { v -> save { it.copy(bubbleLock = v) } }
+    val shown = p.bubbleShow > 0 && over
+    SwitchRow(Icons.Outlined.Gesture, stringResource(R.string.magic_simple), stringResource(R.string.magic_simple_sub), p.simpleBubble, enabled = shown) { v -> save { it.copy(simpleBubble = v) } }
+    ChoiceRow(Icons.Outlined.FormatSize, stringResource(R.string.magic_size), listOf(R.string.small, R.string.middle, R.string.big).map { ctx.getString(it) }, p.bubbleSize, enabled = shown, hint = stringResource(R.string.h2_magic_size)) { i -> save { it.copy(bubbleSize = i) } }
+    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.magic_alpha), p.bubbleAlpha, 0.2f..1f, 7, { "${(it * 100).toInt()}%" }, hint = stringResource(R.string.h2_magic_alpha)) { v -> save { it.copy(bubbleAlpha = v) } }
+    SwitchRow(Icons.Outlined.Lock, stringResource(R.string.lock), stringResource(R.string.lock_sub), p.bubbleLock, enabled = shown) { v -> save { it.copy(bubbleLock = v) } }
     Gap()
     Header(stringResource(R.string.h_between))
-    SwitchRow(Icons.Outlined.TouchApp, stringResource(R.string.quick_btn), stringResource(R.string.quick_hint), p.quickBubble) { v ->
+    SwitchRow(Icons.Outlined.TouchApp, stringResource(R.string.quick_btn), stringResource(if (over) R.string.quick_hint else R.string.no_overlays_sub), p.quickBubble && over, enabled = over) { v ->
         if (v && !Overlay.can(ctx)) { openOverlaySettings(ctx); return@SwitchRow }
         save { it.copy(quickBubble = v) }
         if (v) BubbleService.start(ctx) else BubbleService.stop(ctx)
@@ -511,9 +528,10 @@ private fun Stopping() {
     val p = prefs()
     Header(stringResource(R.string.stop_options))
     ItemRow(Icons.Outlined.Notifications, stringResource(R.string.stop_notif), stringResource(R.string.stop_notif_sub), onClick = null)
-    SwitchRow(Icons.Outlined.Vibration, stringResource(R.string.shake), stringResource(R.string.shake_hint), p.shakeStop) { v -> save { it.copy(shakeStop = v) } }
+    val moves = shakeWorks()
+    SwitchRow(Icons.Outlined.Vibration, stringResource(R.string.shake), stringResource(if (moves) R.string.shake_hint else R.string.shake_none), p.shakeStop && moves, enabled = moves) { v -> save { it.copy(shakeStop = v) } }
     SwitchRow(Icons.Outlined.MobileOff, stringResource(R.string.stop_screen_off), stringResource(R.string.stop_screen_off_sub), p.screenOff == 2) { v -> save { it.copy(screenOff = if (v) 2 else 0) } }
-    ChoiceRow(Icons.Outlined.Schedule, stringResource(R.string.limit), LIMIT.map { if (it == 0) ctx.getString(R.string.off) else ctx.getString(R.string.minutes, it) }, LIMIT.indexOf(p.maxMinutes).coerceAtLeast(0)) { i -> save { it.copy(maxMinutes = LIMIT[i]) } }
+    ChoiceRow(Icons.Outlined.Schedule, stringResource(R.string.limit), LIMIT.map { if (it == 0) ctx.getString(R.string.off) else ctx.getString(R.string.minutes, it) }, LIMIT.indexOf(p.maxMinutes).coerceAtLeast(0), hint = stringResource(R.string.h2_limit)) { i -> save { it.copy(maxMinutes = LIMIT[i]) } }
     val sizeNames = SIZES.map { if (it == 0) ctx.getString(R.string.off) else if (it >= 1000) ctx.getString(R.string.gb, it / 1000) else ctx.getString(R.string.mb, it) }
     ChoiceRow(Icons.Outlined.SaveAs, stringResource(R.string.auto_file), sizeNames, SIZES.indexOf(p.sizeLimitMb).coerceAtLeast(0),
         sub = (if (p.sizeLimitMb == 0) ctx.getString(R.string.off) else ctx.getString(R.string.auto_file_on, sizeNames[SIZES.indexOf(p.sizeLimitMb).coerceAtLeast(0)])) + "\n" + ctx.getString(R.string.auto_file_sub)) { i ->
@@ -578,9 +596,9 @@ private fun Logo() {
     ItemRow(Icons.Outlined.Image, stringResource(R.string.logo_pick), stringResource(if (has) R.string.logo_change else R.string.logo_none), onClick = {
         pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     })
-    ChoiceRow(Icons.Outlined.Place, stringResource(R.string.position), ANCHORS.map { ctx.getString(it) }, p.logoAnchor.coerceIn(0, 8)) { i -> save { it.copy(logoAnchor = i) } }
-    SliderRow(Icons.Outlined.PhotoSizeSelectLarge, stringResource(R.string.size), p.logoPct.toFloat(), 3f..60f, 56, { "${it.toInt()}%" }) { v -> save { it.copy(logoPct = v.toInt()) } }
-    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.cam_alpha), p.logoAlpha, 0.1f..1f, 8, { "${(it * 100).toInt()}%" }) { v -> save { it.copy(logoAlpha = v) } }
+    ChoiceRow(Icons.Outlined.Place, stringResource(R.string.position), ANCHORS.map { ctx.getString(it) }, p.logoAnchor.coerceIn(0, 8), hint = stringResource(R.string.h2_position)) { i -> save { it.copy(logoAnchor = i) } }
+    SliderRow(Icons.Outlined.PhotoSizeSelectLarge, stringResource(R.string.size), p.logoPct.toFloat(), 3f..60f, 56, { "${it.toInt()}%" }, hint = stringResource(R.string.h2_size)) { v -> save { it.copy(logoPct = v.toInt()) } }
+    SliderRow(Icons.Outlined.Opacity, stringResource(R.string.cam_alpha), p.logoAlpha, 0.1f..1f, 8, { "${(it * 100).toInt()}%" }, hint = stringResource(R.string.h2_cam_alpha)) { v -> save { it.copy(logoAlpha = v) } }
 }
 
 @Composable
@@ -595,11 +613,11 @@ private fun Banner() {
         if (v && p.text.isBlank()) { editing = true; return@SwitchRow }
         save { it.copy(textOn = v) }
     }
-    ItemRow(Icons.Outlined.TextFields, stringResource(R.string.banner_text), p.text.ifBlank { stringResource(R.string.banner_empty) }, onClick = { editing = true })
-    ChoiceRow(Icons.Outlined.Place, stringResource(R.string.position), ANCHORS.map { ctx.getString(it) }, p.textAnchor.coerceIn(0, 8)) { i -> save { it.copy(textAnchor = i) } }
-    SliderRow(Icons.Outlined.FormatSize, stringResource(R.string.text_size), p.textPct.toFloat(), 10f..150f, 27, { String.format(Locale.US, "%.1f%%", it / 10f) }) { v -> save { it.copy(textPct = v.toInt()) } }
-    SwitchRow(Icons.Outlined.FormatBold, stringResource(R.string.text_bold), null, p.textBold) { v -> save { it.copy(textBold = v) } }
-    ItemRow(Icons.Outlined.Palette, stringResource(R.string.text_color), null, onClick = { color = 0 }) { Swatch(p.textColor) }
+    ItemRow(Icons.Outlined.TextFields, stringResource(R.string.banner_text), p.text.ifBlank { stringResource(R.string.banner_empty) } + "\n" + stringResource(R.string.banner_text_sub), onClick = { editing = true })
+    ChoiceRow(Icons.Outlined.Place, stringResource(R.string.position), ANCHORS.map { ctx.getString(it) }, p.textAnchor.coerceIn(0, 8), hint = stringResource(R.string.h2_position)) { i -> save { it.copy(textAnchor = i) } }
+    SliderRow(Icons.Outlined.FormatSize, stringResource(R.string.text_size), p.textPct.toFloat(), 10f..150f, 27, { String.format(Locale.US, "%.1f%%", it / 10f) }, hint = stringResource(R.string.h2_text_size)) { v -> save { it.copy(textPct = v.toInt()) } }
+    SwitchRow(Icons.Outlined.FormatBold, stringResource(R.string.text_bold), stringResource(R.string.text_bold_sub), p.textBold) { v -> save { it.copy(textBold = v) } }
+    ItemRow(Icons.Outlined.Palette, stringResource(R.string.text_color), stringResource(R.string.text_color_sub), onClick = { color = 0 }) { Swatch(p.textColor) }
     ItemRow(Icons.Outlined.FormatColorFill, stringResource(R.string.text_bg), stringResource(R.string.text_bg_sub), onClick = { color = 1 }) { Swatch(p.textBg) }
 
     if (editing) TextDialog(stringResource(R.string.banner_text), p.text, onDismiss = { editing = false }) { v ->
@@ -644,41 +662,85 @@ private fun Swatch(c: Int) {
 }
 
 
-/** The quiet encoder test: what this phone really holds at these settings, and a way to run it again. */
+/** The motion sensor is there and sends data: some systems let the person switch the sensors off for an app. */
+@Composable
+private fun shakeWorks(): Boolean {
+    val ctx = LocalContext.current
+    var works by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val sm = ctx.getSystemService(android.hardware.SensorManager::class.java)
+        val s = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        if (s == null) { works = false; return@LaunchedEffect }
+        var got = false
+        val l = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(e: android.hardware.SensorEvent) { if (e.values.any { it != 0f }) got = true }
+            override fun onAccuracyChanged(s: android.hardware.Sensor, a: Int) {}
+        }
+        try { sm.registerListener(l, s, android.hardware.SensorManager.SENSOR_DELAY_UI); kotlinx.coroutines.delay(1500); works = got } finally { sm.unregisterListener(l) }
+    }
+    return works
+}
+
+/** The phone check: what each encoder of this phone really holds, as a table; under 30 seconds and can be stopped. */
 @Composable
 private fun TestRow(p: Prefs, plan: com.srrecorder.app.ui.Plan) {
     val ctx = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<com.srrecorder.app.rec.engine.EncoderTest.Result?>(null) }
-    val sig = plan.caps?.name?.let { Quality.sig(it, plan.q.outW, plan.q.outH, plan.hz) }
-    val tested = sig != null && p.testSig == sig && p.testFps > 0
-    val sub = when {
-        running -> stringResource(R.string.test_running)
-        tested && p.testFps >= plan.hz * 0.9 -> stringResource(R.string.test_ok, p.testFps, plan.hz)
-        tested -> stringResource(R.string.test_low, p.testFps, plan.fps)
-        else -> stringResource(R.string.test_sub)
-    }
-    ItemRow(Icons.Outlined.Speed, stringResource(R.string.test_title), sub, enabled = !running, onClick = {
-        running = true
-        scope.launch {
-            result = runCatching { com.srrecorder.app.rec.engine.DeviceTest.run(ctx.applicationContext, force = true) }.getOrNull()
-            running = false
-            if (result == null) Toast.makeText(ctx, R.string.test_busy, Toast.LENGTH_SHORT).show()
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var part by remember { mutableStateOf(0f) }
+    var table by remember { mutableStateOf(false) }
+    val known = com.srrecorder.app.rec.engine.PhoneTest.of(p, plan.hz)
+    fun run() {
+        part = 0f; table = true
+        job = scope.launch {
+            val r = runCatching { com.srrecorder.app.rec.engine.PhoneTest.run(ctx.applicationContext) { part = it } }.getOrNull()
+            job = null
+            if (r == null) { table = false; Toast.makeText(ctx, R.string.test_busy, Toast.LENGTH_SHORT).show() }
         }
-    }) { if (running) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
-    result?.let { r ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { result = null },
-            title = { Text(stringResource(R.string.test_title)) },
-            text = {
-                Text(if (r.error != null) stringResource(R.string.test_failed, r.error)
-                else stringResource(R.string.test_result, r.encoder, r.w, r.h, r.bitrate / 1_000_000, r.fps, plan.hz))
-            },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { result = null }) { Text(stringResource(R.string.close)) } },
-        )
     }
+    val mark = known.mark(plan.q.mime, plan.w, plan.h, plan.fps)
+    ItemRow(Icons.Outlined.Speed, stringResource(R.string.test_title), when {
+        job != null -> stringResource(R.string.test_running)
+        known.runs.isEmpty() -> stringResource(R.string.test_sub)
+        mark == Verified.Mark.OK -> stringResource(R.string.mark_ok) + "\n" + stringResource(R.string.test_honest)
+        mark == Verified.Mark.NO -> stringResource(R.string.mark_no) + "\n" + stringResource(R.string.test_honest)
+        else -> stringResource(R.string.mark_unknown) + "\n" + stringResource(R.string.test_honest)
+    }, onClick = { if (job == null && known.runs.isEmpty()) run() else table = true })
+    // Offered once on this system, never insisted on.
+    if (known.runs.isEmpty() && p.askedTest != Build.FINGERPRINT && job == null && !table) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { save { it.copy(askedTest = Build.FINGERPRINT) } },
+        title = { Text(stringResource(R.string.test_title)) },
+        text = { Text(stringResource(R.string.test_offer)) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { save { it.copy(askedTest = Build.FINGERPRINT) }; run() }) { Text(stringResource(R.string.test_go)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { save { it.copy(askedTest = Build.FINGERPRINT) } }) { Text(stringResource(R.string.later)) } },
+    )
+    if (table) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (job == null) table = false },
+        title = { Text(stringResource(R.string.phone_table)) },
+        text = {
+            if (job != null) Column {
+                Text(stringResource(R.string.test_running))
+                androidx.compose.material3.LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            } else Column(Modifier.verticalScroll(rememberScrollState())) {
+                val rates = listOf(30, 60, plan.hz).distinct().filter { it <= plan.hz }
+                for (r in known.runs) {
+                    Text("${com.srrecorder.app.ui.codecName(r.mime)} · ${r.w}×${r.h}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    Text(if (r.fps == 0) stringResource(R.string.phone_no) else stringResource(R.string.phone_got, r.fps) + "\n" + rates.joinToString("   ") { f -> "$f " + if (known.mark(r.mime, r.w, r.h, f) == Verified.Mark.OK) "✓" else "✗" }, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(stringResource(R.string.phone_screen, plan.hz) + "\n" + stringResource(R.string.test_honest), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+                val rows by androidx.compose.runtime.produceState(emptyList<com.srrecorder.app.rec.Ready.Row>()) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.srrecorder.app.rec.Ready.rows(ctx, p) } }
+                Text(stringResource(R.string.rp_ready), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+                for (r in rows) Text((if (r.ok) "✓ " else "✗ ") + r.name + ": " + r.state, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            if (job != null) androidx.compose.material3.TextButton(onClick = { job?.cancel(); job = null; table = false }) { Text(stringResource(R.string.cancel)) }
+            else androidx.compose.material3.TextButton(onClick = { table = false }) { Text(stringResource(R.string.close)) }
+        },
+        dismissButton = { if (job == null) androidx.compose.material3.TextButton(onClick = { run() }) { Text(stringResource(R.string.test_again)) } },
+    )
 }
+
 
 /** The recording in the status bar chip and the island. */
 @Composable
@@ -686,10 +748,10 @@ private fun Island(p: Prefs) {
     val ctx = LocalContext.current
     var resumed by remember { mutableIntStateOf(0) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumed++ }
-    SwitchRow(Icons.Outlined.Notifications, stringResource(R.string.island), stringResource(R.string.island_sub), p.island) { v -> save { it.copy(island = v) } }
+    SwitchRow(Icons.Outlined.Notifications, stringResource(R.string.island), stringResource(R.string.island_sub, com.srrecorder.app.core.Phone.island(ctx)) + if (Build.VERSION.SDK_INT >= 35) "\n" + stringResource(R.string.island_system) else "", p.island) { v -> save { it.copy(island = v) } }
     if (p.island) {
         val shows = listOf(R.string.is_time, R.string.is_rec, R.string.is_fps, R.string.is_size).map { ctx.getString(it) }
-        ChoiceRow(Icons.Outlined.Title, stringResource(R.string.island_show), shows, p.islandShow.coerceIn(0, 3)) { i -> save { it.copy(islandShow = i) } }
+        ChoiceRow(Icons.Outlined.Title, stringResource(R.string.island_show), shows, p.islandShow.coerceIn(0, 3), hint = stringResource(R.string.h2_island_show)) { i -> save { it.copy(islandShow = i) } }
         val allowed = remember(resumed) {
             Build.VERSION.SDK_INT < 36 || runCatching { androidx.core.app.NotificationManagerCompat.from(ctx).canPostPromotedNotifications() }.getOrDefault(true)
         }

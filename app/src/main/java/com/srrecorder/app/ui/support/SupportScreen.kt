@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Layers
@@ -60,6 +63,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.srrecorder.app.BuildConfig
 import com.srrecorder.app.R
 import com.srrecorder.app.core.Crash
+import com.srrecorder.app.core.Firmware
+import com.srrecorder.app.core.Phone
 import com.srrecorder.app.core.Prefs
 import com.srrecorder.app.overlay.Overlay
 import com.srrecorder.app.ui.Gap
@@ -70,6 +75,7 @@ import com.srrecorder.app.ui.openIntent
 import com.srrecorder.app.ui.openOverlaySettings
 import com.srrecorder.app.ui.save
 import java.io.File
+import kotlinx.coroutines.launch
 
 /** Sends this app's own installed APK, so it can be passed to another phone. */
 private fun shareApp(ctx: Context) {
@@ -94,6 +100,9 @@ fun SupportScreen() {
     var privacy by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var firmwares by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val iconNow = com.srrecorder.app.ui.prefs().icon
     val icon = remember(iconNow) { com.srrecorder.app.ui.AppIcon.bitmap(ctx, iconNow, 192)?.asImageBitmap() }
 
@@ -105,7 +114,9 @@ fun SupportScreen() {
                     icon?.let { Image(it, null, Modifier.align(Alignment.CenterHorizontally).size(84.dp).clip(RoundedCornerShape(22.dp))) }
                     Spacer(Modifier.height(12.dp))
                     Text(stringResource(R.string.app_title) + " · " + stringResource(R.string.version_n, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
-                    Text("Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                    // A long press shows what people with other phones are told (and the trial failures).
+                    Text(Phone.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).combinedClickable(onLongClickLabel = stringResource(R.string.fw_list), onLongClick = { firmwares = true }) {}.padding(horizontal = 12.dp, vertical = 4.dp))
                     Spacer(Modifier.height(8.dp))
                     ItemRow(Icons.Outlined.AutoAwesome, stringResource(R.string.features), stringResource(R.string.features_sub), onClick = { changes = true })
                     ItemRow(Icons.Outlined.Share, stringResource(R.string.share_app), null, onClick = { shareApp(ctx) })
@@ -121,16 +132,24 @@ fun SupportScreen() {
             ItemRow(Icons.Outlined.Mic, stringResource(R.string.p_mic), if (has(Manifest.permission.RECORD_AUDIO)) yes else no, onClick = { perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) })
             ItemRow(Icons.Outlined.PhotoCamera, stringResource(R.string.p_cam), if (has(Manifest.permission.CAMERA)) yes else no, onClick = { perms.launch(arrayOf(Manifest.permission.CAMERA)) })
             ItemRow(Icons.Outlined.Layers, stringResource(R.string.p_overlay), if (Overlay.can(ctx)) yes else no, onClick = { openOverlaySettings(ctx) })
-            if (com.srrecorder.app.ui.Xiaomi.here) {
-                ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.xiaomi_autostart), stringResource(R.string.xiaomi_autostart_sub), onClick = { com.srrecorder.app.ui.Xiaomi.autostart(ctx) })
-                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.xiaomi_battery), stringResource(R.string.xiaomi_battery_sub), onClick = { com.srrecorder.app.ui.Xiaomi.battery(ctx) })
-            } else ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.p_battery), stringResource(R.string.p_battery_hint), onClick = {
-                openIntent(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+            // What Android itself tells about work in the background.
+            val states = remember(resumed) { Triple(Phone.restricted(ctx), Phone.freed(ctx), Phone.powerSave(ctx)) }
+            if (Build.VERSION.SDK_INT >= 28) ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.st_bg), stringResource(if (states.first) R.string.st_bg_no else R.string.st_bg_ok), onClick = { Phone.openApp(ctx) })
+            ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_doze), stringResource(if (states.second) R.string.st_doze_ok else R.string.st_doze_no), onClick = {
+                if (!openIntent(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) Phone.openApp(ctx)
             })
+            ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_save), stringResource(if (states.third) R.string.st_save_on else R.string.st_save_off), onClick = {
+                if (!openIntent(ctx, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) Phone.openApp(ctx)
+            })
+            // What the maker's shell hides from apps: the person looks, the button leads there.
+            for (r in Phone.found.entry.rows) FirmwareRow(r) { Phone.open(ctx, r) }
 
             Header(stringResource(R.string.h_help))
             val last = remember(resumed) { Crash.lastError(ctx) }
             ItemRow(Icons.Outlined.BugReport, stringResource(R.string.last_error), if (last != null) stringResource(R.string.last_error_hint) else stringResource(R.string.no_errors), enabled = last != null, onClick = { error = last })
+            ItemRow(Icons.Outlined.ContentCopy, stringResource(R.string.full_report), stringResource(R.string.full_report_sub), onClick = {
+                scope.launch { report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.srrecorder.app.rec.Reports.full(ctx, com.srrecorder.app.App.app.settings.now()) } }
+            })
             ItemRow(Icons.Outlined.Restore, stringResource(R.string.reset), stringResource(R.string.reset_sub), onClick = { reset = true })
         }
     }
@@ -168,6 +187,32 @@ fun SupportScreen() {
         confirmButton = { TextButton(onClick = { reset = false; save { Prefs(welcomed = true, version = it.version) } }) { Text(stringResource(R.string.reset)) } },
         dismissButton = { TextButton(onClick = { reset = false }) { Text(stringResource(R.string.cancel)) } },
     )
+    if (firmwares) Firmwares { firmwares = false }
+    report?.let { text ->
+        AlertDialog(
+            onDismissRequest = { report = null },
+            title = { Text(stringResource(R.string.full_report)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.full_report_look), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.height(360.dp).verticalScroll(rememberScrollState()))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    openIntent(ctx, Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)); report = null
+                }) { Text(stringResource(R.string.share)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("SR Recorder", text))
+                    if (Build.VERSION.SDK_INT < 33) Toast.makeText(ctx, R.string.copied, Toast.LENGTH_SHORT).show()
+                    report = null
+                }) { Text(stringResource(R.string.copy)) }
+            },
+        )
+    }
     error?.let { text ->
         AlertDialog(
             onDismissRequest = { error = null },
@@ -182,4 +227,54 @@ fun SupportScreen() {
             dismissButton = { TextButton(onClick = { error = null }) { Text(stringResource(R.string.close)) } },
         )
     }
+}
+
+@Composable
+private fun FirmwareRow(r: Firmware.Row, open: (() -> Unit)?) {
+    val ctx = LocalContext.current
+    // Locking the card is done in the recents, there is no screen to open.
+    ItemRow(if (r.kind == Firmware.Kind.RECENTS) Icons.Outlined.PushPin else Icons.Outlined.RestartAlt, Phone.title(ctx, r.kind), Phone.where(ctx, r), onClick = open.takeIf { r.kind != Firmware.Kind.RECENTS })
+}
+
+/** What people with each firmware see. Only the texts: the buttons do nothing here. */
+@Composable
+private fun Firmwares(close: () -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.fw_list)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(Phone.line + " (" + Phone.sure(ctx) + ")", style = MaterialTheme.typography.bodySmall)
+                Trials()
+                for (e in Firmware.TABLE) {
+                    Header(if (e.id == "other") stringResource(R.string.fw_other) else if (e.id == "stock") stringResource(R.string.fw_stock) else e.names.joinToString(" / "))
+                    Text(stringResource(R.string.fw_island, Phone.island(ctx, e)) + (e.game?.let { "\n" + stringResource(R.string.fw_game, it) } ?: "") + "\n" + stringResource(if (e.hard) R.string.fw_hard else R.string.fw_soft),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    for (r in e.rows) FirmwareRow(r, null)
+                    for (why in listOf(10, 3, 9, 4)) Phone.tip(ctx, why, e)?.let { Text("— $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp)) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+/** Failures on purpose, for checking on a real phone that a recording survives them; each works once. */
+@Composable
+private fun Trials() {
+    val t = com.srrecorder.app.rec.Trial
+    var n by remember { mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") n
+    Header(stringResource(R.string.trial))
+    Text(stringResource(R.string.trial_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    @Composable fun row(name: String, on: Boolean, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(on, { set(it); n++ })
+    }
+    row(stringResource(R.string.trial_rungs, 3), t.failRungs > 0) { t.failRungs = if (it) 3 else 0 }
+    row(stringResource(R.string.trial_encoder), t.encoderAt10) { t.encoderAt10 = it }
+    row(stringResource(R.string.trial_system), t.systemAt10) { t.systemAt10 = it }
+    row(stringResource(R.string.trial_mic), t.micSilent) { t.micSilent = it }
+    row(stringResource(R.string.trial_frames), t.noFrames) { t.noFrames = it }
 }

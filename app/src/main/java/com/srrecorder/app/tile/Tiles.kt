@@ -22,7 +22,8 @@ private fun TileService.launch(mode: Int) {
             startActivityAndCollapse(i)
         }
     }
-    if (isLocked) unlockAndRun { go() } else go()
+    ProjectionActivity.expect()
+    if (isLocked) unlockAndRun { go() } else { go(); ProjectionActivity.watch(applicationContext, i) }
 }
 
 class RecordTile : TileService() {

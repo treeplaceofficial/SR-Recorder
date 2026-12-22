@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import com.srrecorder.app.BuildConfig
 import com.srrecorder.app.R
+import com.srrecorder.app.core.Phone
 import java.io.File
 
 /** The journals of the recordings, kept in the app's own files, one per recording. */
@@ -78,8 +79,39 @@ object Reports {
             "no_inner" -> s(R.string.note_no_inner)
             "no_mic" -> s(R.string.note_no_mic)
             "no_audio" -> s(R.string.note_no_audio_perm)
-            "mic_busy" -> s(R.string.mic_busy_short)
             "failure" -> s(R.string.ev_failure, a(0))
+            "killed" -> s(R.string.ev_killed, exit(ctx, a(0).toIntOrNull() ?: -1))
+            "mic_refused" -> s(R.string.ev_mic_refused)
+            "heat_up" -> s(R.string.ev_heat_up, a(0))
+            "rung" -> s(R.string.ev_rung, a(0), a(1))
+            "refused" -> s(R.string.ev_refused, a(0), a(1), a(2))
+            "turn" -> s(R.string.ev_turn, a(0))
+            "restart" -> s(R.string.ev_restart, a(0))
+            "screen_hz" -> s(R.string.ev_screen_hz, a(0))
+            "overlays" -> s(if (a(0) == "1") R.string.ev_overlays_yes else R.string.ev_overlays_no)
+            "hidden" -> s(R.string.ev_hidden)
+            "shown" -> s(R.string.ev_shown)
+            "folder" -> s(R.string.ev_folder)
+            "write" -> s(R.string.ev_write, a(0))
+            "flood" -> s(R.string.ev_flood)
+            "slow_storage" -> s(R.string.ev_slow_storage, a(0))
+            "cam_inside" -> s(R.string.ev_cam_inside)
+            "mic_lost" -> s(R.string.ev_mic_lost)
+            "mic_back" -> s(R.string.ev_mic_back)
+            "inner_lost" -> s(R.string.ev_inner_lost)
+            "inner_back" -> s(R.string.ev_inner_back)
+            "mic_silent" -> s(when (a(0)) { "2" -> R.string.ev_mic_silent_call; "3" -> R.string.ev_mic_silent_off; else -> R.string.ev_mic_silent_app })
+            "mic_heard" -> s(R.string.ev_mic_heard)
+            "mic_off" -> s(R.string.ev_mic_off)
+            "mic_on" -> s(R.string.ev_mic_on)
+            "inner_off" -> s(R.string.ev_inner_off)
+            "inner_on" -> s(R.string.ev_inner_on)
+            "inner_silent" -> s(R.string.ev_inner_silent)
+            "sound_failed" -> s(R.string.ev_sound_failed)
+            "no_frames" -> s(R.string.ev_no_frames)
+            "overload" -> s(R.string.ev_overload)
+            "rates" -> s(R.string.ev_rates, *Array(8) { a(it) })
+            "repeats" -> s(R.string.ev_repeats, a(0), a(1))
             "stop" -> s(R.string.ev_stop, stop(ctx, a(0)))
             else -> (listOf(e.code) + e.args).joinToString(" ")
         }
@@ -94,6 +126,8 @@ object Reports {
         "screen" -> R.string.st_screen
         "shake" -> R.string.st_shake
         "system" -> R.string.st_system
+        "lock" -> R.string.st_lock
+        "write" -> R.string.st_write
         "error" -> R.string.st_error
         else -> 0
     }.let { if (it == 0) why else ctx.getString(it) }
@@ -119,12 +153,55 @@ object Reports {
         )
     }
 
-    fun device(): String = "Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}"
+    fun device(ctx: Context): String = Phone.line + " (" + Phone.sure(ctx) + ")"
+
+    /** The recording at [uri] was cut off with the app's process; [why] is Android's reason. */
+    fun cut(ctx: Context, uri: Uri, why: Int) {
+        val f = file(ctx, uri)
+        if (f.exists()) runCatching { f.appendText(Journal.line(Journal.Event(Journal.parse(f.readText()).events.lastOrNull()?.ms ?: 0, "killed", listOf(why.toString())))) }
+    }
+
+    /** Android's names for why a process ended (ApplicationExitInfo). */
+    private val EXIT = listOf("unknown", "exit self", "signaled", "low memory", "crash", "native crash", "not responding", "initialization failure", "permission change", "excessive resource usage", "user requested", "user stopped", "dependency died", "other", "freezer", "package state change", "package updated")
+
+    fun exit(ctx: Context, why: Int): String = if (why < 0) ctx.getString(R.string.exit_unknown) else EXIT.getOrElse(why) { "?" } + " ($why)"
+
+    /**
+     * Everything a developer needs from a phone they have never seen. Without the names of files, apps and people:
+     * the person sees the whole text before sending it, and the app itself sends nothing.
+     */
+    fun full(ctx: Context, p: com.srrecorder.app.core.Prefs): String = buildString {
+        appendLine("SR Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine(device(ctx))
+        val chip = if (Build.VERSION.SDK_INT >= 31) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else Build.HARDWARE
+        appendLine("$chip · API ${Build.VERSION.SDK_INT} · ${Build.SUPPORTED_ABIS.firstOrNull()}")
+        val s = com.srrecorder.app.ui.screenSize(ctx)
+        appendLine("${s.w}×${s.h} · " + com.srrecorder.app.rec.engine.Quality.rates(ctx).joinToString("/") { Math.round(it).toString() } + " Hz" + (if (p.hzSeen > 0) " (measured ${p.hzSeen})" else ""))
+        appendLine()
+        appendLine(ctx.getString(R.string.rp_ready))
+        Ready.rows(ctx, p).forEach { appendLine((if (it.ok) "+ " else "− ") + it.name + ": " + it.state) }
+        appendLine()
+        appendLine(ctx.getString(R.string.rp_encoders))
+        com.srrecorder.app.rec.engine.Encoders.describe().forEach { appendLine(it) }
+        appendLine()
+        appendLine(ctx.getString(R.string.phone_table))
+        val hz = com.srrecorder.app.rec.engine.Quality.displayHz(ctx, p)
+        val v = com.srrecorder.app.rec.engine.PhoneTest.of(p, hz)
+        if (v.runs.isEmpty()) appendLine(ctx.getString(R.string.phone_none))
+        v.runs.forEach { appendLine("${com.srrecorder.app.ui.codecName(it.mime)} ${it.w}×${it.h}: ${it.fps} FPS") }
+        latest(ctx, 5).forEachIndexed { i, j ->
+            appendLine()
+            appendLine(ctx.getString(R.string.rp_nth, i + 1))
+            appendLine(settings(ctx, j).joinToString("; "))
+            j.events.forEach { appendLine(words(ctx, it)) }
+        }
+        com.srrecorder.app.core.Crash.lastError(ctx)?.let { appendLine(); appendLine(ctx.getString(R.string.last_error)); appendLine(it.lines().take(12).joinToString("\n")) }
+    }.trimEnd().let(com.srrecorder.app.core.Scrub::text)
 
     /** The text for the clipboard: [facts] are the figures already read from the file. */
     fun text(ctx: Context, uri: Uri, facts: List<Pair<Int, String>>): String = buildString {
         appendLine("SR Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        appendLine(device())
+        appendLine(device(ctx))
         appendLine()
         for ((k, v) in facts) appendLine(ctx.getString(k) + ": " + v.replace("\n", "; "))
         val j = of(ctx, uri)

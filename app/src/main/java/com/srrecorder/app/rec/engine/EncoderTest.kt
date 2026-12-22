@@ -144,6 +144,12 @@ object DeviceTest {
     suspend fun run(ctx: android.content.Context, force: Boolean): EncoderTest.Result? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val app = com.srrecorder.app.App.app
         if (running || com.srrecorder.app.rec.Rec.state.value.busy) return@withContext null
+        // The screen first: its real rate decides what is asked of the encoder. Only this app's window can be measured.
+        if (com.srrecorder.app.App.visible) {
+            val seen = ScreenTest.hz()
+            val told = Rates.ceiling(Quality.rates(ctx), 0)
+            app.settings.update { it.copy(hzSeen = if (seen >= told + 2) seen else 0) }
+        }
         val p = app.settings.now()
         val screen = com.srrecorder.app.ui.screenSize(ctx)
         val plan = Quality.plan(ctx, p, screen.w, screen.h, com.srrecorder.app.rec.Watermark.wanted(ctx, p))

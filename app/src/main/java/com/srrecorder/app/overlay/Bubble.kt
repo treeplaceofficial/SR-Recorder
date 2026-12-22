@@ -36,6 +36,8 @@ class Bubble private constructor(
     private val label: (() -> String?)?,
     /** The simple magic button: a dot that answers gestures instead of opening a row. */
     private val gestures: Gestures? = null,
+    /** While recording the button opens the panel (through this service) instead of a row. */
+    card: Context? = null,
 ) {
     class Gestures(val tap: () -> Unit, val double: () -> Unit, val long: () -> Unit)
     class Btn(val icon: Int, val desc: Int, val bg: Int, val action: () -> Unit)
@@ -52,17 +54,7 @@ class Bubble private constructor(
                 double = { send(CaptureService.ACTION_STOP) },
                 long = { send(CaptureService.ACTION_SHOT) },
             ))
-            return Bubble(ctx, p, buttons = {
-                val s = Rec.state.value
-                listOf(
-                    if (s.phase == Phase.PAUSED) Btn(R.drawable.ic_play, R.string.resume, KEY) { send(CaptureService.ACTION_RESUME) }
-                    else Btn(R.drawable.ic_pause, R.string.pause, KEY) { send(CaptureService.ACTION_PAUSE) },
-                    Btn(R.drawable.ic_shot, R.string.screenshot, KEY) { send(CaptureService.ACTION_SHOT) },
-                    Btn(R.drawable.ic_brush, R.string.draw, if (s.drawOn) 0x66FFFFFF else KEY) { send(CaptureService.ACTION_DRAW) },
-                    Btn(R.drawable.ic_cam, R.string.facecam, if (s.camOn) 0x66FFFFFF else KEY) { send(CaptureService.ACTION_CAM) },
-                    Btn(R.drawable.ic_stop, R.string.stop, RED) { send(CaptureService.ACTION_STOP) },
-                )
-            }, label = {
+            return Bubble(ctx, p, buttons = { emptyList() }, card = svc, label = {
                 val s = Rec.state.value
                 if (s.phase == Phase.STOPPING) "…" else Rec.clock(s.elapsed())
             })
@@ -87,8 +79,8 @@ class Bubble private constructor(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         background = Overlay.round(BG, d(24f).toFloat(), d(1f), 0x33FFFFFF)
-        minimumHeight = d(44f)
-        minimumWidth = d(44f)
+        minimumHeight = d(48f)
+        minimumWidth = d(48f)
     }
     private val dot = View(ctx).apply { background = Overlay.oval(RED) }
     private val text = TextView(ctx).apply {
@@ -108,6 +100,7 @@ class Bubble private constructor(
     }
     private val lp = Overlay.params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
     private var expanded = false
+    private val card: Panel? = card?.let { Panel(ctx, it) { expanded = false; root.visibility = View.VISIBLE; wake() } }
     private var shown = false
     private var lastTouch = System.currentTimeMillis()
     private var blink = false
@@ -128,7 +121,7 @@ class Bubble private constructor(
             pill.addView(icon, LinearLayout.LayoutParams(d(26f), d(26f)))
             pill.minimumWidth = d(48f); pill.minimumHeight = d(48f)
         }
-        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(if (label != null) 44f else 48f)))
+        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(48f)))
         if (gestures != null) dot.background = Overlay.oval(RED)
         root.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(6f) })
         touch()
@@ -146,7 +139,7 @@ class Bubble private constructor(
                     else -> 0.35f
                 }
             }
-            if (expanded && sign() != filled) fill()
+            if (card == null && expanded && sign() != filled) fill()
             val idle = p.bubbleAlpha.coerceIn(0.2f, 1f)
             if (!expanded && System.currentTimeMillis() - lastTouch > 3000 && root.alpha > idle + 0.05f) root.animate().alpha(idle).setDuration(400).start()
             main.postDelayed(this, 500)
@@ -172,6 +165,7 @@ class Bubble private constructor(
     fun hide() {
         if (!shown) return
         shown = false
+        card?.close()
         main.removeCallbacks(tick)
         Overlay.remove(wm, root)
     }
@@ -181,10 +175,12 @@ class Bubble private constructor(
         if (!shown) return
         Overlay.remove(wm, root)
         Overlay.add(wm, root, lp)
+        card?.raise()
     }
 
     fun hideForShot(hide: Boolean) {
-        root.visibility = if (hide) View.INVISIBLE else View.VISIBLE
+        root.visibility = if (hide || card?.open == true) View.INVISIBLE else View.VISIBLE
+        card?.hideForShot(hide)
     }
 
     private var filled = ""
@@ -218,9 +214,11 @@ class Bubble private constructor(
     private fun expand() {
         if (expanded) return
         expanded = true
+        if (card != null) {
+            if (card.open(lp.y)) root.visibility = View.INVISIBLE else expanded = false
+            return
+        }
         val pillW0 = pill.width.takeIf { it > 0 } ?: pill.measuredWidth
-        // Open, the pill folds to its dot: the controls get the room, the time stays in the notification.
-        if (label != null) { text.visibility = View.GONE; (dot.layoutParams as LinearLayout.LayoutParams).marginEnd = 0; pill.setPadding(0, 0, 0, 0) }
         pill.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         size = fit()
         fill()
@@ -253,9 +251,9 @@ class Bubble private constructor(
 
     private fun collapse() {
         if (!expanded) return
+        if (card != null) { card.close(); return }
         expanded = false
         panel.visibility = View.GONE
-        if (label != null) { text.visibility = View.VISIBLE; (dot.layoutParams as LinearLayout.LayoutParams).marginEnd = d(8f); pill.setPadding(d(14f), 0, d(16f), 0) }
         lp.x = pillX
         runCatching { wm.updateViewLayout(root, lp) }
     }

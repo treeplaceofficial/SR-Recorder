@@ -8,6 +8,12 @@ class Journal(val settings: Map<String, String>, val events: List<Event>) {
     /** [ms] is recorded time, pauses left out. */
     data class Event(val ms: Long, val code: String, val args: List<String> = emptyList())
 
+    /** How many frames of the strict grid are repeats, %, when that is worth telling (above 2). */
+    fun repeats(): String? = events.lastOrNull { it.code == "repeats" }?.args?.firstOrNull()?.takeIf { (it.toDoubleOrNull() ?: 0.0) > 2 }
+
+    /** The lowest bitrate, Mbit/s, that heat brought the recording to; null when it did not. */
+    fun lowered(): Double? = events.filter { it.code == "heat_down" }.mapNotNull { it.args.firstOrNull()?.toDoubleOrNull() }.minOrNull()
+
     companion object {
         private fun esc(s: String) = s.replace("%", "%25").replace("|", "%7C").replace("\n", "%0A").replace("\r", "")
         private fun un(s: String) = s.replace("%0A", "\n").replace("%7C", "|").replace("%25", "%")

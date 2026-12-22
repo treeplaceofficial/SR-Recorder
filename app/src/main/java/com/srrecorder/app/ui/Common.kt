@@ -159,9 +159,9 @@ fun SwitchRow(icon: ImageVector?, title: String, sub: String?, checked: Boolean,
 
 /** A row that opens a list to choose from. [title] may show the value, as the original does ("Bitrate (60 Mbps)"). */
 @Composable
-fun ChoiceRow(icon: ImageVector?, title: String, options: List<String>, selected: Int, enabled: Boolean = true, sub: String? = null, disabled: Set<Int> = emptySet(), headers: Map<Int, String> = emptyMap(), onSelect: (Int) -> Unit) {
+fun ChoiceRow(icon: ImageVector?, title: String, options: List<String>, selected: Int, enabled: Boolean = true, sub: String? = null, disabled: Set<Int> = emptySet(), headers: Map<Int, String> = emptyMap(), hint: String? = null, onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    ItemRow(icon, title, sub ?: options.getOrNull(selected) ?: "—", enabled, onClick = { open = true })
+    ItemRow(icon, title, listOfNotNull(sub ?: options.getOrNull(selected) ?: "—", hint).joinToString("\n"), enabled, onClick = { open = true })
     if (open) ChoiceDialog(title, options, selected, disabled, headers, onDismiss = { open = false }) { open = false; onSelect(it) }
 }
 
@@ -237,7 +237,7 @@ fun TextDialog(title: String, value: String, number: Boolean = false, hint: Stri
 }
 
 @Composable
-fun SliderRow(icon: ImageVector?, title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, label: (Float) -> String, onDone: (Float) -> Unit) {
+fun SliderRow(icon: ImageVector?, title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, label: (Float) -> String, hint: String? = null, onDone: (Float) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value) }
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,6 +247,7 @@ fun SliderRow(icon: ImageVector?, title: String, value: Float, range: ClosedFloa
             Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(label(v), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
+        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 52.dp, top = 2.dp))
         Slider(value = v, onValueChange = { v = it }, valueRange = range, steps = steps, onValueChangeFinished = { onDone(v) },
             modifier = Modifier.padding(start = 52.dp))
     }
@@ -369,12 +370,6 @@ fun fmtHours(ctx: Context, seconds: Long): String {
     val m = seconds % 3600 / 60
     return if (h > 0) ctx.getString(R.string.hours_minutes, h, m) else ctx.getString(R.string.minutes, m.toInt().coerceAtLeast(1))
 }
-
-/** The highest refresh rate the screen offers: the screen gives no more new frames than this. */
-fun displayHz(ctx: Context): Int = runCatching {
-    val d = ctx.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)
-    kotlin.math.round(d.supportedModes.maxOf { it.refreshRate }).toInt()
-}.getOrDefault(60)
 
 /** Parts of the main screen a tab may ask to hide for a moment. */
 object Chrome {

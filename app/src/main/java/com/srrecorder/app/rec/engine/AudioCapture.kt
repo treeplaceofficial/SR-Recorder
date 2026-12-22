@@ -45,8 +45,8 @@ class AudioCapture(
 
     private val rate = p.sampleRate
     private val channels = if (p.stereo) 2 else 1
-    @Volatile private var mic: AudioRecord? = null
-    @Volatile private var inner: AudioRecord? = null
+    private var micSrc: Source? = null
+    private var innerSrc: Source? = null
     /** The main sound track: the microphone, the phone, or both mixed. */
     private var enc: MediaCodec? = null
     /** The phone's sound on its own track (split mode). */
@@ -98,17 +98,17 @@ class AudioCapture(
             return false
         }
         if (p.needsMic) {
-            mic = openMic()
-            if (mic == null) note = NOTE_NO_MIC
+            micSrc = openMic()?.let { Source(true, it) }
+            if (micSrc == null) note = NOTE_NO_MIC
         }
         if (p.needsInner) {
-            inner = openInner()
-            if (inner == null) note = NOTE_NO_INNER
+            innerSrc = openInner()?.let { Source(false, it) }
+            if (innerSrc == null) note = NOTE_NO_INNER
         }
-        if (mic == null && inner == null) return false
+        if (micSrc == null && innerSrc == null) return false
         enc = encoder()
         if (enc == null) { releaseRecords(); return false }
-        if (p.split && mic != null && inner != null) enc2 = encoder()
+        if (p.split && micSrc != null && innerSrc != null) enc2 = encoder()
         return true
     }
 
@@ -116,95 +116,146 @@ class AudioCapture(
         val e = enc ?: return
         e.start()
         enc2?.start()
-        mic?.startRecording()
-        inner?.startRecording()
+        listOfNotNull(micSrc, innerSrc).forEach { s -> runCatching { s.rec?.startRecording() }.onFailure { Log.w(TAG, "start", it) } }
         running = true
         thread = Thread({ loop(e, enc2) }, "rec-audio").apply { priority = Thread.MAX_PRIORITY; start() }
     }
 
-    private fun loop(e: MediaCodec, e2: MediaCodec?) {
-        val frames = 1024
-        val n = frames * channels
-        val a = ShortArray(n)
-        val b = ShortArray(n)
-        val fifo = ShortArray(rate * channels) // up to a second of inner sound waiting to be mixed
-        var fifoLen = 0
-        val micGain = p.micBoost / 100f
-        val innerGain = p.innerVolume / 100f
-        var anchor = -1L
+    /** Something worth a line in the report: "mic_lost", "mic_back", "inner_lost", "inner_back". */
+    var onEvent: ((String) -> Unit)? = null
+    /** Switched off by the person while recording: the track goes on with silence. */
+    @Volatile var micOff = false
+    @Volatile var innerOff = false
+    /** The system gives this app silence instead of the microphone (another app or a call has it). */
+    @Volatile var micSilenced = false
+        private set
+
+    /** One source: its recorder, its place on the time line, and how late its sound reaches us. */
+    private inner class Source(val isMic: Boolean, var rec: AudioRecord?) {
+        val at = AudioLine(rate, channels)
+        var read = 0L
+        var base = -1L
         var since = 0L
-        var framesRead = 0L
-        var lastPts = -1L
+        var late = rate / 5.0
+        var level = 1f
+        var bad = 0
+        var retry = 0L
         val stamp = AudioTimestamp()
+        val pcm = ShortArray(1024 * channels)
+
+        /** Takes what has come since the last look. False when there was nothing. */
+        fun pull(): Boolean {
+            val r = rec
+            if (r == null) { reopen(); return false }
+            val got = r.read(pcm, 0, pcm.size, AudioRecord.READ_NON_BLOCKING)
+            if (got == 0) return false
+            if (got < 0) { broken(got); return false }
+            bad = 0
+            val n = got / channels
+            val now = System.nanoTime()
+            val nowF = frame(now)
+            val first = read
+            read += n
+            // The system says when a frame was heard; that time is on the same clock as the picture.
+            var f = -1L
+            if (r.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS && stamp.nanoTime > 0) f = frame(stamp.nanoTime) + first - stamp.framePosition
+            // A sound read now was heard a moment ago, never in the future and never seconds back:
+            // a time outside that comes from a broken driver, so count from the clock instead.
+            if (f < nowF - 3L * rate || f + n > nowF + rate / 5) {
+                if (base < 0) { base = nowF - n; since = 0 }
+                f = base + since
+            } else base = -1
+            since += n
+            late += ((nowF - f - n).coerceAtLeast(0) - late) * 0.05
+            val gain = when { if (isMic) micOff else innerOff -> 0f; isMic -> p.micBoost / 100f; else -> p.innerVolume / 100f }
+            if (!isMic) silence(pcm, got)
+            fade(pcm, n, level, gain)
+            level = gain
+            at.push(pcm, n, f)
+            return true
+        }
+
+        /** A read failed: when it goes on, or the sound service has restarted, the source is opened again. */
+        private fun broken(code: Int) {
+            if (bad++ == 0) Log.w(TAG, "read error $code (mic=$isMic)")
+            if (code != AudioRecord.ERROR_DEAD_OBJECT && bad < 50) return
+            bad = 0
+            drop()
+            onEvent?.invoke(if (isMic) "mic_lost" else "inner_lost")
+        }
+
+        fun drop() {
+            val r = rec ?: return
+            rec = null
+            if (isMic) unwatch(r)
+            runCatching { r.stop() }; runCatching { r.release() }
+            retry = System.nanoTime() + 300_000_000L
+        }
+
+        private fun reopen() {
+            if (System.nanoTime() < retry) return
+            retry = System.nanoTime() + 1_000_000_000L
+            val r = (if (isMic) openMic() else openInner()) ?: return
+            if (runCatching { r.startRecording() }.isFailure || r.recordingState != AudioRecord.RECORDSTATE_RECORDING) { runCatching { r.release() }; return }
+            read = 0; base = -1
+            rec = r
+            onEvent?.invoke(if (isMic) "mic_back" else "inner_back")
+        }
+    }
+
+    private fun frame(ns: Long) = ns / 1_000_000_000L * rate + ns % 1_000_000_000L * rate / 1_000_000_000L
+    private fun micros(f: Long) = f / rate * 1_000_000L + f % rate * 1_000_000L / rate
+
+    /** From one loudness to another within a few milliseconds, so switching a source makes no click. */
+    private fun fade(a: ShortArray, n: Int, from: Float, to: Float) {
+        if (from == 1f && to == 1f) return
+        val ramp = minOf(n, rate / 100)
+        for (i in 0 until n) {
+            val g = if (i < ramp) from + (to - from) * i / ramp else to
+            for (c in 0 until channels) a[i * channels + c] = (a[i * channels + c] * g).coerceIn(-32768f, 32767f).toInt().toShort()
+        }
+    }
+
+    /** Until when (raw system time, µs) the sound is wanted; set when the recording stops. */
+    @Volatile private var until = Long.MAX_VALUE
+
+    private fun loop(e: MediaCodec, e2: MediaCodec?) {
+        val block = 1024
+        val a = ShortArray(block * channels)
+        val b = ShortArray(block * channels)
         val info = MediaCodec.BufferInfo()
         val info2 = MediaCodec.BufferInfo()
+        val sources = listOfNotNull(micSrc, innerSrc)
+        val began = System.nanoTime()
+        var out = frame(began)
         try {
             while (running) {
-                val got: Int
-                val m = mic
-                val i = inner
-                var withInner = false
-                if (m != null) {
-                    got = m.read(a, 0, n)
-                    if (got <= 0) { if (got < 0) broken(got, true); continue }
-                    Mix.gain(a, got, micGain)
-                    if (i != null) {
-                        // The inner sound may come in bursts or not at all when nothing plays: never wait for it.
-                        val room = fifo.size - fifoLen
-                        if (room < n) { System.arraycopy(fifo, n - room, fifo, 0, fifoLen - (n - room)); fifoLen -= n - room }
-                        val r = i.read(fifo, fifoLen, n, AudioRecord.READ_NON_BLOCKING)
-                        if (r > 0) fifoLen += r
-                        val take = minOf(got, fifoLen)
-                        java.util.Arrays.fill(b, 0, got, 0)
-                        System.arraycopy(fifo, 0, b, 0, take)
-                        System.arraycopy(fifo, take, fifo, 0, fifoLen - take)
-                        fifoLen -= take
-                        withInner = true
-                        silence(b, got)
-                        Mix.gain(b, got, innerGain)
-                        if (e2 == null) Mix.into(a, b, got, 1f)
+                var any = false
+                for (s in sources) while (s.pull()) any = true
+                val now = frame(System.nanoTime())
+                // A piece is ready when every source has it, or is more than 40 ms later than it usually is.
+                while (running && sources.all { s -> s.at.end >= out + block || now > out + block + s.late + rate / 25 }) {
+                    val main = sources[0]
+                    main.at.take(out, block, a)
+                    if (sources.size > 1) {
+                        sources[1].at.take(out, block, b)
+                        if (e2 == null) Mix.into(a, b, a.size, 1f)
                     }
-                } else if (i != null) {
-                    got = i.read(a, 0, n)
-                    if (got <= 0) { if (got < 0) broken(got, false); continue }
-                    silence(a, got)
-                    Mix.gain(a, got, innerGain)
-                } else break
-                val count = got / channels
-                if (restarted) { restarted = false; framesRead = 0; anchor = -1 }
-                val first = framesRead
-                framesRead += count
-                if (clock.paused) { anchor = -1; drain(e, info, false, Mux.AUDIO); if (e2 != null) drain(e2, info2, false, Mux.AUDIO2); continue }
-                val nowUs = System.nanoTime() / 1000
-                // The system says when a frame was heard; that time is on the same clock as the picture.
-                val src = m ?: i
-                val heard = if (src != null && src.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS && stamp.nanoTime > 0) {
-                    (stamp.nanoTime + (first - stamp.framePosition) * 1_000_000_000L / rate) / 1000
-                } else -1L
-                // A sound read now was heard a moment ago, never in the future and never seconds back:
-                // a time outside that comes from a broken driver, so count from the clock instead.
-                var pts = if (heard > 0 && heard <= nowUs + 200_000 && heard >= nowUs - 3_000_000) {
-                    anchor = -1
-                    heard
-                } else {
-                    if (anchor < 0) { anchor = nowUs - count * 1_000_000L / rate; since = 0 }
-                    anchor + since * 1_000_000L / rate
+                    val pts = micros(out)
+                    feed(e, a, a.size, pts)
+                    drain(e, info, false, Mux.AUDIO)
+                    if (e2 != null) { feed(e2, b, b.size, pts); drain(e2, info2, false, Mux.AUDIO2) }
+                    out += block
+                    if (pts > until) running = false
                 }
-                since += count
-                if (pts <= lastPts) pts = lastPts + 1
-                lastPts = pts
-                feed(e, a, got, pts)
-                drain(e, info, false, Mux.AUDIO)
-                if (e2 != null && withInner) {
-                    feed(e2, b, got, pts)
-                    drain(e2, info2, false, Mux.AUDIO2)
-                }
+                if (!any && running) Thread.sleep(5)
             }
             end(e, info, Mux.AUDIO)
             if (e2 != null) end(e2, info2, Mux.AUDIO2)
         } catch (t: Throwable) {
             Log.e(TAG, "loop", t)
             failed = t
+            onEvent?.invoke("sound_failed")
             mux.m.abandon(Mux.AUDIO)
             mux.m.abandon(Mux.AUDIO2)
         }
@@ -213,6 +264,7 @@ class AudioCapture(
     private fun silence(pcm: ShortArray, n: Int) {
         var loud = false
         for (k in 0 until n) if (pcm[k].toInt() != 0) { loud = true; break }
+        if (innerOff) return
         innerSilentMs = if (loud) 0 else innerSilentMs + n / channels * 1000L / rate
     }
 
@@ -220,25 +272,6 @@ class AudioCapture(
         val idx = e.dequeueInputBuffer(10_000)
         if (idx >= 0) e.queueInputBuffer(idx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         drain(e, info, true, kind)
-    }
-
-    private var errors = 0
-    private var restarted = false
-
-    /** A read failed: wait, and when the sound service has restarted (dead object), open the source again. */
-    private fun broken(code: Int, isMic: Boolean) {
-        if (errors++ % 50 == 0) Log.w(TAG, "read error $code (mic=$isMic), $errors so far")
-        Thread.sleep(20)
-        if (code != AudioRecord.ERROR_DEAD_OBJECT || errors % 25 != 0) return
-        runCatching {
-            val old = if (isMic) mic else inner
-            runCatching { old?.stop() }; runCatching { old?.release() }
-            val fresh = if (isMic) openMic() else openInner()
-            fresh?.startRecording()
-            if (isMic) mic = fresh else inner = fresh
-            restarted = true
-            Log.i(TAG, "reopened ${if (isMic) "mic" else "inner"}: ${fresh != null}")
-        }
     }
 
     @SuppressLint("MissingPermission")
@@ -250,9 +283,15 @@ class AudioCapture(
         for (src in sources) {
             val r = runCatching {
                 AudioRecord.Builder().setAudioSource(src).setAudioFormat(format()).setBufferSizeInBytes(bufSize()).build()
-                    .takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: error("mic not initialized")
-            }.onFailure { Log.w(TAG, "mic $src", it) }.getOrNull()
+                    .also { if (it.state != AudioRecord.STATE_INITIALIZED) { it.release(); error("mic not initialized") } }
+            }.onFailure { Log.w(TAG, "mic $src", it) }.recoverCatching {
+                // Some phones refuse the builder but take the older way.
+                val mask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
+                AudioRecord(src, rate, mask, AudioFormat.ENCODING_PCM_16BIT, bufSize())
+                    .also { if (it.state != AudioRecord.STATE_INITIALIZED) { it.release(); error("mic not initialized") } }
+            }.onFailure { Log.w(TAG, "mic $src, older way", it) }.getOrNull()
             if (r != null) {
+                watch(r)
                 // The phone's own noise suppression, when asked for and when the phone has it.
                 if (p.micClean && android.media.audiofx.NoiseSuppressor.isAvailable()) {
                     suppressor = runCatching { android.media.audiofx.NoiseSuppressor.create(r.audioSessionId)?.apply { enabled = true } }.getOrNull()
@@ -322,9 +361,15 @@ class AudioCapture(
     }
 
     /** The microphone session, to tell whether the system silenced it for another app. */
-    val micSession get() = mic?.audioSessionId ?: 0
+    val micSession get() = micSrc?.rec?.audioSessionId ?: 0
 
-    fun stop() {
+    val hasMic get() = micSrc != null
+    val hasInner get() = innerSrc != null
+
+    /** Ends the sound at [endUs] (raw system time): what was heard before it still gets into the file. */
+    fun stop(endUs: Long) {
+        until = endUs
+        thread?.join(1500)
         running = false
         thread?.join(2500)
         thread = null
@@ -333,11 +378,34 @@ class AudioCapture(
 
     private fun releaseRecords() {
         runCatching { suppressor?.release() }; suppressor = null
-        runCatching { mic?.stop() }; runCatching { mic?.release() }; mic = null
-        runCatching { inner?.stop() }; runCatching { inner?.release() }; inner = null
+        micSrc?.drop(); innerSrc?.drop()
+    }
+
+    private var watcher: Any? = null
+
+    /** Android tells here when another app or a call takes the microphone, and when it comes back. */
+    private fun watch(r: AudioRecord) {
+        if (Build.VERSION.SDK_INT < 29) return
+        val w = object : android.media.AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>) {
+                configs.firstOrNull { it.clientAudioSessionId == r.audioSessionId }?.let { micSilenced = it.isClientSilenced }
+            }
+        }
+        runCatching { r.registerAudioRecordingCallback({ it.run() }, w); watcher = w }.onFailure { Log.w(TAG, "watch", it) }
+    }
+
+    private fun unwatch(r: AudioRecord) {
+        if (Build.VERSION.SDK_INT < 29) return
+        (watcher as? android.media.AudioManager.AudioRecordingCallback)?.let { w -> runCatching { r.unregisterAudioRecordingCallback(w) } }
+        watcher = null
     }
 
     fun release() {
+        // Dropped before it was stopped (another rung is tried): the thread must be out of the encoder first.
+        onEvent = null
+        running = false
+        thread?.join(1500)
+        thread = null
         releaseRecords()
         runCatching { enc?.stop() }; runCatching { enc?.release() }; enc = null
         runCatching { enc2?.stop() }; runCatching { enc2?.release() }; enc2 = null

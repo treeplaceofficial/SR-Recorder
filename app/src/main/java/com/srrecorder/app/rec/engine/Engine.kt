@@ -52,71 +52,52 @@ object Encoders {
         i.isEncoder && i.supportedTypes.any { it.equals(mime, true) }
     }
 
-    /**
-     * The encoder to record with. [fps] 0 means [maxFps]; [bitrate] 0 is the optimal amount for the size,
-     * -1 the most worth having. [mode] 0 VBR, 1 CBR, 2 CQ (each falls back to VBR when the encoder lacks it).
-     */
-    fun pick(mime0: String, w: Int, h: Int, fps: Int, bitrate: Int, mode: Int = 0, keySec: Int = 1, maxFps: Int = 60): Pick? {
-        val want = if (fps <= 0) maxFps else fps
-        // The chosen type first, then the ones every phone has.
-        val mimes = when (mime0) {
-            AV1 -> listOf(AV1, MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)
-            MediaFormat.MIMETYPE_VIDEO_HEVC -> listOf(MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC)
-            else -> listOf(MediaFormat.MIMETYPE_VIDEO_AVC)
-        }
+    /** This phone's encoders, as they describe themselves. */
+    private fun coders(): List<Ladder.Coder> {
         val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-        for (mime in mimes) {
-            val infos = all.filter { i -> i.isEncoder && i.supportedTypes.any { it.equals(mime, true) } }
-                .sortedByDescending { hardware(it) }
-            for (info in infos) {
-                // AV1 only from a hardware encoder: a software one cannot keep up with a screen.
-                if (mime == AV1 && !hardware(info)) continue
-                val caps = runCatching { info.getCapabilitiesForType(mime) }.getOrNull() ?: continue
-                if (caps.colorFormats.none { it == MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface }) continue
-                val vc = caps.videoCapabilities ?: continue
-                val fit = fit(vc, w, h, want) ?: continue
-                val isHevc = mime != MediaFormat.MIMETYPE_VIDEO_AVC
-                val br = (when {
-                    bitrate > 0 -> bitrate
-                    // "Maximum": everything the encoder takes (Xiaomi 15: H.265 160, H.264 220 Mbit/s).
-                    bitrate < 0 -> vc.bitrateRange.upper
-                    else -> Geometry.autoBitrate(fit.first, fit.second, fit.third, isHevc)
-                }).coerceIn(vc.bitrateRange.lower, vc.bitrateRange.upper)
-                val ec = caps.encoderCapabilities
-                val m = when (mode) {
-                    1 -> MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR
-                    2 -> MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ
-                    else -> MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
-                }.let { if (runCatching { ec?.isBitrateModeSupported(it) == true }.getOrDefault(false)) it else MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR }
-                val want = when (mime) {
+        return listOf(AV1, MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC).flatMap { mime ->
+            // What the phone plays: a file it cannot open is no use to anyone.
+            val players = all.filter { i -> !i.isEncoder && i.supportedTypes.any { it.equals(mime, true) } }
+                .mapNotNull { runCatching { it.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() }
+            all.filter { i -> i.isEncoder && i.supportedTypes.any { it.equals(mime, true) } }.mapNotNull { info ->
+                val caps = runCatching { info.getCapabilitiesForType(mime) }.getOrNull() ?: return@mapNotNull null
+                if (caps.colorFormats.none { it == MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface }) return@mapNotNull null
+                val vc = caps.videoCapabilities ?: return@mapNotNull null
+                val better = when (mime) {
                     MediaFormat.MIMETYPE_VIDEO_HEVC -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain
                     AV1 -> if (Build.VERSION.SDK_INT >= 29) MediaCodecInfo.CodecProfileLevel.AV1ProfileMain8 else 0
                     else -> MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
                 }
-                val prof = if (caps.profileLevels.any { it.profile == want }) want else 0
-                return Pick(info.name, mime, fit.first, fit.second, fit.third, br, m, prof, keySec.coerceIn(1, 10))
+                object : Ladder.Coder {
+                    override val name = info.name
+                    override val mime = mime
+                    override val hardware = hardware(info)
+                    override val align = vc.widthAlignment to vc.heightAlignment
+                    override val bitrates = vc.bitrateRange.lower..vc.bitrateRange.upper
+                    override val modes = (0..2).filter { m -> runCatching { caps.encoderCapabilities?.isBitrateModeSupported(m) == true }.getOrDefault(false) }.toSet()
+                    override val profile = if (caps.profileLevels.any { it.profile == better }) better else 0
+                    override fun size(w: Int, h: Int) = runCatching { vc.isSizeSupported(w, h) }.getOrDefault(false)
+                    override fun topRate(w: Int, h: Int) = runCatching { vc.getSupportedFrameRatesFor(w, h).upper.toInt() }.getOrDefault(30)
+                    override fun decodes(w: Int, h: Int) = players.isEmpty() || players.any { v -> runCatching { v.isSizeSupported(w, h) }.getOrDefault(true) }
+                }
             }
         }
-        return null
     }
 
-    /** The largest size not above w×h, same shape, that the encoder takes, and the rate it can hold there. */
-    private fun fit(vc: MediaCodecInfo.VideoCapabilities, w0: Int, h0: Int, fps: Int): Triple<Int, Int, Int>? {
-        val wa = vc.widthAlignment
-        val ha = vc.heightAlignment
-        var k = 1.0
-        while (k > 0.2) {
-            val w = Geometry.align((w0 * k).toInt(), wa)
-            val h = Geometry.align((h0 * k).toInt(), ha)
-            if (vc.isSizeSupported(w, h)) {
-                if (vc.areSizeAndRateSupported(w, h, fps.toDouble())) return Triple(w, h, fps)
-                val top = runCatching { vc.getSupportedFrameRatesFor(w, h).upper.toInt() }.getOrDefault(30)
-                if (top >= 24 && top >= fps / 2) return Triple(w, h, minOf(fps, top))
-            }
-            k -= 0.05
-        }
-        Log.w(TAG, "no size fits ${w0}x$h0")
-        return null
+    /**
+     * What to try to record with, best first (see [Ladder]). [fps] 0 means [maxFps]; [bitrate] 0 is the optimal amount
+     * for the size, -1 the most the encoder takes. [mode] 0 VBR, 1 CBR, 2 CQ (each falls back to VBR when the encoder lacks it).
+     */
+    fun ladder(mime: String, w: Int, h: Int, fps: Int, bitrate: Int, mode: Int = 0, keySec: Int = 1, maxFps: Int = 60): List<Pick> =
+        Ladder.rungs(Ladder.Want(mime, w, h, if (fps <= 0) maxFps else fps, bitrate, mode, keySec), coders())
+
+    fun pick(mime: String, w: Int, h: Int, fps: Int, bitrate: Int, mode: Int = 0, keySec: Int = 1, maxFps: Int = 60): Pick? =
+        ladder(mime, w, h, fps, bitrate, mode, keySec, maxFps).firstOrNull()
+
+    /** One line for each encoder of the phone, for the report. */
+    fun describe(): List<String> = coders().map { c ->
+        val sizes = listOf(2160, 1440, 1080, 720).filter { c.size(it, it * 16 / 9 / c.align.second * c.align.second) }.joinToString("/")
+        "${c.name} · ${c.mime.substringAfter('/')} · ${if (c.hardware) "hw" else "sw"} · $sizes · 1080p ${c.topRate(1080, 1920)} FPS · ${c.bitrates.last / 1_000_000} Mbit/s · ${c.align.first}×${c.align.second}"
     }
 
     /** The best encoder of a type (hardware first) and what it can do at this size. */
@@ -194,6 +175,10 @@ object Encoders {
         // Not sooner than 100 ms: a repeat close before a real frame would only add a doubled frame.
         setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L)
         if (Build.VERSION.SDK_INT >= 29) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, p.fps.toFloat())
+        // The colours of ordinary video, said out loud: otherwise players guess, and the picture looks pale or too strong.
+        setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
+        setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+        setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         // Real time, at the full rate: the encoder must not save power by working slower.
         setInteger(MediaFormat.KEY_PRIORITY, 0)
         setInteger(MediaFormat.KEY_OPERATING_RATE, p.fps)
@@ -272,7 +257,8 @@ private class FragmentedSink(private val fd: FileDescriptor) : Sink {
 }
 
 class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: Boolean = true) {
-    companion object { const val VIDEO = 0; const val AUDIO = 1; const val AUDIO2 = 2 }
+    companion object { const val VIDEO = 0; const val AUDIO = 1; const val AUDIO2 = 2
+        private const val EARLY_MAX = 48L shl 20 }
 
     private var muxer: Sink = if (fragmented) runCatching<Sink> { FragmentedSink(fd) }.getOrElse { ClassicSink(fd) } else ClassicSink(fd)
     private var expected = tracks
@@ -284,6 +270,15 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
     private var zero = -1L
     private val early = ArrayList<Triple<Int, ByteBuffer, MediaCodec.BufferInfo>>()
     private var earlyVideo = 0
+    /** Bytes waiting for the file to open; more than this never stays in memory. */
+    private var earlyBytes = 0L
+    /** Writes that failed in a row, and when the last one went well. */
+    private var failures = 0
+    private var goodAt = 0L
+    /** Told once when the file cannot be written any more (no room, the card is gone). */
+    var onBroken: ((Throwable) -> Unit)? = null
+    /** Told when the queue before the file overflowed. */
+    var onOverflow: (() -> Unit)? = null
     @Volatile var videoSamples = 0
         private set
     @Volatile var bytes = 0L
@@ -319,7 +314,17 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
     @Synchronized
     fun successor(fd: FileDescriptor): Mux {
         val n = Mux(fd, ids.count { it >= 0 }, fragmented)
+        n.onBroken = onBroken; n.onOverflow = onOverflow
         for (k in 0..2) formats[k]?.let { if (ids[k] >= 0) n.add(k, it) }
+        return n
+    }
+
+    /** The next file when its picture comes from another encoder: only the sound's formats are known. */
+    @Synchronized
+    fun soundSuccessor(fd: FileDescriptor, fragmented: Boolean): Mux {
+        val n = Mux(fd, 1 + (1..2).count { ids[it] >= 0 }, fragmented)
+        n.onBroken = onBroken; n.onOverflow = onOverflow
+        for (k in 1..2) formats[k]?.let { if (ids[k] >= 0) n.add(k, it) }
         return n
     }
 
@@ -328,7 +333,7 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
         muxer.start()
         started = true
         for ((k, b, i) in early) put(k, b, i)
-        early.clear()
+        early.clear(); earlyBytes = 0
     }
 
     @Synchronized
@@ -340,7 +345,11 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
                 for (k in 1..2) if (ids[k] < 0) abandon(k)
                 if (started) { put(kind, buf, info); return }
             }
-            if (early.size > 3000) early.removeAt(0)
+            earlyBytes += info.size
+            if (earlyBytes > EARLY_MAX) {
+                while (earlyBytes > EARLY_MAX / 2 && early.isNotEmpty()) earlyBytes -= early.removeAt(0).second.capacity()
+                onOverflow?.invoke()
+            }
             val copy = ByteBuffer.allocateDirect(info.size)
             buf.position(info.offset); buf.limit(info.offset + info.size)
             copy.put(buf); copy.flip()
@@ -368,8 +377,15 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
         try {
             muxer.write(id, buf, i)
         } catch (e: Exception) {
-            Log.e("Mux", "write", e); return
+            if (failures++ == 0) Log.e("Mux", "write", e)
+            val now = System.nanoTime()
+            if (goodAt == 0L) goodAt = now
+            // One bad sample is nothing; ten in a row or a second without a good one means the file is not being written.
+            if (failures >= 10 || now - goodAt > 1_000_000_000L) onBroken?.also { onBroken = null }?.invoke(e)
+            return
         }
+        failures = 0
+        goodAt = System.nanoTime()
         bytes += info.size
         if (kind == VIDEO) videoSamples++
     }
@@ -381,6 +397,9 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
         stopped = true
         val ok = try {
             if (started && videoSamples > 0) {
+                // The last picture stays on the screen until the sound ends.
+                val end = maxOf(last[VIDEO] + 1000, last[AUDIO], last[AUDIO2])
+                if (muxer is ClassicSink) runCatching { muxer.write(ids[VIDEO], ByteBuffer.allocateDirect(0), MediaCodec.BufferInfo().apply { set(0, 0, end, MediaCodec.BUFFER_FLAG_END_OF_STREAM) }) }
                 muxer.stop()
                 // The fragmented file is told its length, so galleries show it.
                 if (muxer is FragmentedSink) Mp4Duration.patch(fd, last.max() + 33_000)

@@ -42,13 +42,15 @@ object Done {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
-    fun video(ctx: Context, uri: Uri, elapsed: Long) {
+    /** [why] is a line about a stop the person did not ask for, 0 when they did. */
+    fun video(ctx: Context, uri: Uri, elapsed: Long, why: Int = 0) {
         App.app.scope.launch(Dispatchers.IO) {
             val thumb = thumb(ctx, uri)
             val n = NotificationCompat.Builder(ctx, App.CH_DONE)
                 .setSmallIcon(R.drawable.ic_stat_rec)
                 .setContentTitle(ctx.getString(R.string.n_saved))
-                .setContentText(ctx.getString(R.string.n_saved_text, Rec.clock(elapsed)))
+                .setContentText(if (why != 0) ctx.getString(why) else ctx.getString(R.string.n_saved_text, Rec.clock(elapsed)))
+                .setStyle(if (why != 0) NotificationCompat.BigTextStyle().bigText(ctx.getString(why) + "\n" + ctx.getString(R.string.n_saved_text, Rec.clock(elapsed))) else null)
                 .setLargeIcon(thumb)
                 .setAutoCancel(true)
                 .setContentIntent(openIntent(ctx, uri, true))

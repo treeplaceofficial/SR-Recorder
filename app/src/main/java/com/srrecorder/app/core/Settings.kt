@@ -42,7 +42,7 @@ data class Prefs(
     val tipXiaomi: Boolean = false,   // the HyperOS background tip was shown         // constant frame rate: a still screen still gets every frame
     // control
     val countdown: Int = 3,
-    val bubble: Boolean = false,      // the magic button shows while recording (and so is in the video)
+    val bubble: Boolean = false,      // before 1.1.6: the magic button shows while recording; now bubbleShow
     val quickBubble: Boolean = false,
     val shakeStop: Boolean = false,
     val screenOff: Int = 0,           // 0 nothing, 1 pause, 2 stop
@@ -120,6 +120,17 @@ data class Prefs(
     val icon: Int = 2,                // the app icon: 0 classic, 1 tonal, 2 AMOLED, 3 neon, 4 mint
     val testSig: String = "",         // what the encoder test measured: device, encoder, size, rate
     val testFps: Int = 0,             // frames a second the encoder kept up with (0 = not tested)
+    val bubbleShow: Int = 1,  // the magic button while recording: 0 never, 1 only when it does not get into the video, 2 always
+    val hzSeen: Int = 0,  // the screen's rate measured on this phone, when it is more than Android tells; 0 = not
+    val rungSig: String = "",  // for which settings and system the encoder needed a lower rung
+    val rungAt: Int = 0,  // that rung (Ladder)
+    val rungText: String = "",  // what was recorded instead, to mark the setting
+    val saidFps: Boolean = false,  // told that the saved rate is above what the screen gives
+    val saidWhole: Boolean = false,  // told how to have the button on the screen but not in the video
+    val phoneSig: String = "",  // which phone, system and screen rate the phone check belongs to
+    val phoneRuns: String = "",  // what it found (Verified)
+    val askedTest: String = "",  // the system on which the phone check was offered
+    val killed: Int = 0,  // a recording was cut off last time: Android's reason + 100, 0 = nothing to say
 ) {
     val hasAudio get() = audio != AUDIO_NONE
     val needsMic get() = audio == AUDIO_MIC || audio == AUDIO_BOTH
@@ -223,6 +234,17 @@ class Settings(private val context: Context, scope: CoroutineScope) {
         val icon = intPreferencesKey("icon")
         val testSig = stringPreferencesKey("test_sig")
         val testFps = intPreferencesKey("test_fps")
+        val bubbleShow = intPreferencesKey("bubble_show")
+        val hzSeen = intPreferencesKey("hz_seen")
+        val rungSig = stringPreferencesKey("rung_sig")
+        val rungAt = intPreferencesKey("rung_at")
+        val rungText = stringPreferencesKey("rung_text")
+        val saidFps = booleanPreferencesKey("said_fps")
+        val saidWhole = booleanPreferencesKey("said_whole")
+        val phoneSig = stringPreferencesKey("phone_sig")
+        val phoneRuns = stringPreferencesKey("phone_runs")
+        val askedTest = stringPreferencesKey("asked_test")
+        val killed = intPreferencesKey("killed")
         val version = intPreferencesKey("version")
     }
 
@@ -300,6 +322,18 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             safeFile = p[K.safeFile] ?: d.safeFile, island = p[K.island] ?: d.island, islandShow = p[K.islandShow] ?: d.islandShow,
             icon = p[K.icon] ?: d.icon,
             testSig = p[K.testSig] ?: d.testSig, testFps = p[K.testFps] ?: d.testFps,
+            killed = p[K.killed] ?: d.killed,
+            askedTest = p[K.askedTest] ?: d.askedTest,
+            phoneRuns = p[K.phoneRuns] ?: d.phoneRuns,
+            phoneSig = p[K.phoneSig] ?: d.phoneSig,
+            saidWhole = p[K.saidWhole] ?: d.saidWhole,
+            saidFps = p[K.saidFps] ?: d.saidFps,
+            rungText = p[K.rungText] ?: d.rungText,
+            rungAt = p[K.rungAt] ?: d.rungAt,
+            rungSig = p[K.rungSig] ?: d.rungSig,
+            hzSeen = p[K.hzSeen] ?: d.hzSeen,
+            // Before 1.1.6 this was a switch: what was chosen stays chosen.
+            bubbleShow = p[K.bubbleShow] ?: if ((p[K.version] ?: 0) in 1..3) (if (p[K.bubble] == true) 2 else 0) else d.bubbleShow,
         )
     }
 
@@ -338,18 +372,37 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             p[K.textPct] = n.textPct; p[K.textAnchor] = n.textAnchor; p[K.textBold] = n.textBold; p[K.codecAuto] = n.codecAuto
             p[K.safeFile] = n.safeFile; p[K.island] = n.island; p[K.islandShow] = n.islandShow
             p[K.icon] = n.icon; p[K.testSig] = n.testSig; p[K.testFps] = n.testFps
+            p[K.killed] = n.killed
+            p[K.askedTest] = n.askedTest
+            p[K.phoneRuns] = n.phoneRuns
+            p[K.phoneSig] = n.phoneSig
+            p[K.saidWhole] = n.saidWhole
+            p[K.saidFps] = n.saidFps
+            p[K.rungText] = n.rungText
+            p[K.rungAt] = n.rungAt
+            p[K.rungSig] = n.rungSig
+            p[K.hzSeen] = n.hzSeen
+            p[K.bubbleShow] = n.bubbleShow
         }
     }
 
-    /** Marks the settings as of this version (SR Recorder starts with its own, fresh settings). */
+    /** Marks the settings as of this version. A phone with little memory starts with a lighter recording. */
     suspend fun migrate() {
-        update { p -> if (p.version >= 3) p else p.copy(version = 3) }
+        val light = context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+        update { p ->
+            when {
+                p.version >= 4 -> p
+                p.version == 0 && light -> p.copy(version = 4, profile = 0, resolution = 720, fps = 30, bitrate = 0)
+                else -> p.copy(version = 4)
+            }
+        }
     }
 
     companion object {
         /** Quality profiles: what each one sets. Max fps is cut to what the encoder holds when recording starts. */
-        fun profile(p: Prefs, which: Int): Prefs = when (which) {
-            1 -> p.copy(profile = 1, resolution = 1080, fps = 60, bitrate = 0, codecAuto = false, hevc = false, av1 = false, engine = 0, bitrateMode = 0)
+        /** "Stability" is the surest step the phone check found ([steady]); before the check, 1080p at 60 in H.264. */
+        fun profile(p: Prefs, which: Int, steady: com.srrecorder.app.rec.engine.Verified.Step? = null): Prefs = when (which) {
+            1 -> p.copy(profile = 1, resolution = steady?.short ?: 1080, fps = steady?.fps ?: 60, bitrate = 0, codecAuto = false, hevc = steady?.mime == "video/hevc", av1 = false, engine = 0, bitrateMode = 0)
             2 -> p.copy(profile = 2, resolution = 0, fps = 60, bitrate = 0, codecAuto = true, engine = 0, bitrateMode = 0)
             3 -> p.copy(profile = 3, resolution = 0, fps = 0, bitrate = -1, codecAuto = true, engine = 0, bitrateMode = 0)
             else -> p.copy(profile = 0)

@@ -62,6 +62,9 @@ object Storage {
         internal val mime: String,
         val name: String,
     ) {
+        /** The chosen folder could not be written; this is the usual one. */
+        var fellBack = false
+            internal set
         private var done = false
         var uri: Uri = uri
             private set
@@ -232,13 +235,13 @@ object Storage {
                 runCatching { ctx.contentResolver.delete(uri, null, null) }
                 throw e
             }
-            return Out(ctx, uri, pfd, Item.Where.STORE, null, mime, name)
+            return Out(ctx, uri, pfd, Item.Where.STORE, null, mime, name).apply { fellBack = p.folder.isNotBlank() }
         }
         val folder = legacyDir(ctx, dir)
         folder.mkdirs()
         val file = File(folder, name)
         val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE)
-        return Out(ctx, Uri.fromFile(file), pfd, Item.Where.FILE, file, mime, name)
+        return Out(ctx, Uri.fromFile(file), pfd, Item.Where.FILE, file, mime, name).apply { fellBack = p.folder.isNotBlank() }
     }
 
     private fun canWriteShared(ctx: Context) =
@@ -280,11 +283,12 @@ object Storage {
      * Files left unfinished by a sudden stop. A recording that still plays (fragmented MP4 keeps it readable)
      * is kept and shown; the rest is removed. Returns how many recordings came back.
      */
-    fun dropBroken(ctx: Context): Int {
+    fun dropBroken(ctx: Context, before: Long): Int {
         if (Build.VERSION.SDK_INT < 29) return 0
         if (com.srrecorder.app.rec.Rec.state.value.busy) return 0
         var saved = 0
-        val cut = System.currentTimeMillis() / 1000 - 120
+        // Anything begun before this process ([before], seconds) belongs to one that is gone.
+        val cut = before
         for (coll in listOf(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY))) {
             val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED)
             val sel = "${MediaStore.MediaColumns.IS_PENDING}=1 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
