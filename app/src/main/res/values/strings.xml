@@ -165,7 +165,7 @@
     <string name="current">Current: %1$s</string>
     <string name="engine_inner">Only the full method records app sound — it is used for such recordings by itself</string>
     <string name="magic">Floating button</string>
-    <string name="magic_sub">While recording: look, size and gestures</string>
+    <string name="magic_sub">Look, size and gestures</string>
     <string name="magic_show">Show while recording</string>
     <string name="magic_simple">Simple button with gestures</string>
     <string name="magic_simple_sub">Tap — pause, double tap — stop, long press — screenshot</string>

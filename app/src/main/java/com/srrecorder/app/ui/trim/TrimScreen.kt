@@ -105,22 +105,24 @@ fun TrimScreen(onTrim: (Item, Boolean) -> Unit) {
 
         LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (joining) 16.dp else 96.dp)) {
             item(key = "top", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    if (!joining) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
-                                Icon(Icons.Outlined.ContentCut, null); Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.add_video))
+                Column {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                        if (!joining) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                                    Icon(Icons.Outlined.ContentCut, null); Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.add_video))
+                                }
+                                FilledTonalButton(onClick = { joining = true; order.clear() }, enabled = videos.size >= 2, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                                    Icon(Icons.Outlined.CallMerge, null); Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.join_long))
+                                }
                             }
-                            FilledTonalButton(onClick = { joining = true; order.clear() }, enabled = videos.size >= 2, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
-                                Icon(Icons.Outlined.CallMerge, null); Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.join_long))
-                            }
+                            Text(stringResource(R.string.trim_tab_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                        } else {
+                            Text(stringResource(R.string.join_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(stringResource(R.string.trim_tab_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
-                    } else {
-                        Text(stringResource(R.string.join_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Header(stringResource(R.string.my_recordings))
                 }
-                Header(stringResource(R.string.my_recordings))
             }
             if (loaded && videos.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.VideoLibrary, stringResource(R.string.empty_videos), stringResource(R.string.empty_videos_hint)) }
             items(videos, key = { it.uri.toString() }) { v ->

@@ -690,7 +690,7 @@ private fun Preview(p: Prefs) {
         )
     }
     Text(stringResource(R.string.wm_preview_sub, plan.w, plan.h), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 private val ANCHORS = listOf(R.string.a_tl, R.string.a_t, R.string.a_tr, R.string.a_l, R.string.a_c, R.string.a_r, R.string.a_bl, R.string.a_b, R.string.a_br)

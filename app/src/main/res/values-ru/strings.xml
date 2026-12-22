@@ -164,7 +164,7 @@
     <string name="current">Текущее время: %1$s</string>
     <string name="engine_inner">Звук приложений пишет только полный способ — для такой записи он включится сам</string>
     <string name="magic">Плавающая кнопка</string>
-    <string name="magic_sub">Во время записи: вид, размер и жесты</string>
+    <string name="magic_sub">Вид, размер и жесты</string>
     <string name="magic_show">Показывать во время записи</string>
     <string name="magic_simple">Простая кнопка с жестами</string>
     <string name="magic_simple_sub">Нажатие — пауза, двойное — стоп, долгое — скриншот</string>

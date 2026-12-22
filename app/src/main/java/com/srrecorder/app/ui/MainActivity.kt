@@ -302,6 +302,7 @@ private fun Root(fromOutside: Item?, consumed: () -> Unit) {
                             selected = tab == i, onClick = { tab = i },
                             icon = { Icon(if (tab == i) on else off, stringResource(label)) },
                             label = { Text(stringResource(label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
+                            alwaysShowLabel = false, // five labels do not fit a phone on its side
                             colors = NavigationRailItemDefaults.colors(
                                 indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
