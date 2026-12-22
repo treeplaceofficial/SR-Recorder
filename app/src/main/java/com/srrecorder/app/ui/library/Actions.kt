@@ -54,6 +54,7 @@ object Actions {
         val uris = ArrayList(items.map { Storage.shareable(ctx, it) })
         val type = when {
             items.all { it.video } -> "video/*"
+            items.all { it.name.endsWith(".gif", true) } -> "image/gif"
             items.none { it.video } -> "image/*"
             else -> "*/*"
         }
@@ -328,7 +329,7 @@ private fun facts(ctx: Context, item: Item): Facts {
     } finally { runCatching { ex.release() } }
     if (dur > 0 && item.size > 0) rows += R.string.i_bitrate to rate(ctx, item.size * 8.0 * 1000 / dur)
     // In plain words, only when there is something to tell.
-    com.srrecorder.app.rec.Reports.of(ctx, item.uri)?.let { j ->
+    com.srrecorder.app.rec.Reports.of(ctx, item.uri, item.name)?.let { j ->
         listOfNotNull(j.repeats()?.let { ctx.getString(R.string.note_repeats, it) }, j.lowered()?.let { ctx.getString(R.string.note_lowered, num(it, 0)) })
             .takeIf { it.isNotEmpty() }?.let { rows += R.string.i_note to it.joinToString("\n") }
     }
@@ -364,7 +365,7 @@ fun InfoDialog(item: Item, onDismiss: () -> Unit) {
             TextButton(enabled = f != null, onClick = {
                 val rows = f?.rows.orEmpty().filter { it.first != R.string.i_name && it.first != R.string.i_folder }
                 scope.launch {
-                    val text = withContext(Dispatchers.IO) { com.srrecorder.app.rec.Reports.text(ctx, item.uri, rows) }
+                    val text = withContext(Dispatchers.IO) { com.srrecorder.app.rec.Reports.text(ctx, item.uri, item.name, rows) }
                     ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("SR Recorder", text))
                     Toast.makeText(ctx, R.string.rp_copied, Toast.LENGTH_SHORT).show()
                 }

@@ -140,7 +140,7 @@ class Bubble private constructor(
                 }
             }
             if (card == null && expanded && sign() != filled) fill()
-            val idle = p.bubbleAlpha.coerceIn(0.2f, 1f)
+            val idle = p.bubbleAlpha.coerceIn(0.05f, 1f)
             if (!expanded && System.currentTimeMillis() - lastTouch > 3000 && root.alpha > idle + 0.05f) root.animate().alpha(idle).setDuration(400).start()
             main.postDelayed(this, 500)
         }
@@ -151,9 +151,13 @@ class Bubble private constructor(
         label?.let { text.text = it() }
         root.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val (sw, sh) = Overlay.screen(ctx)
-        lp.x = (p.bubbleX * (sw - root.measuredWidth)).toInt().coerceIn(0, (sw - root.measuredWidth).coerceAtLeast(0))
+        // Portrait and landscape keep their own place: a game in landscape does not move the portrait one.
+        val land = sw > sh
+        val fx = if (land) p.bubbleXL else p.bubbleX
+        val fy = if (land) p.bubbleYL else p.bubbleY
+        lp.x = (fx * (sw - root.measuredWidth)).toInt().coerceIn(0, (sw - root.measuredWidth).coerceAtLeast(0))
         pillX = lp.x
-        lp.y = (p.bubbleY * (sh - root.measuredHeight)).toInt().coerceIn(0, (sh - root.measuredHeight).coerceAtLeast(0))
+        lp.y = (fy * (sh - root.measuredHeight)).toInt().coerceIn(0, (sh - root.measuredHeight).coerceAtLeast(0))
         shown = Overlay.add(wm, root, lp)
         if (shown) {
             root.alpha = 0f; root.scaleX = 0.7f; root.scaleY = 0.7f
@@ -325,6 +329,7 @@ class Bubble private constructor(
         }
         val fx = if (toX == 0) 0f else 1f
         val fy = if (sh - h > 0) lp.y.toFloat() / (sh - h) else 0.3f
-        App.app.scope.launch { App.app.settings.update { it.copy(bubbleX = fx, bubbleY = fy) } }
+        val land = sw > sh
+        App.app.scope.launch { App.app.settings.update { if (land) it.copy(bubbleXL = fx, bubbleYL = fy) else it.copy(bubbleX = fx, bubbleY = fy) } }
     }
 }

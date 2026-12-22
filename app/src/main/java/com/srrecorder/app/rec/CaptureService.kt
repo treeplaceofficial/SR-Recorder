@@ -41,6 +41,7 @@ import com.srrecorder.app.App
 import com.srrecorder.app.App.Companion.prefs
 import com.srrecorder.app.R
 import com.srrecorder.app.core.Crash
+import com.srrecorder.app.core.MarkLog
 import com.srrecorder.app.core.Prefs
 import com.srrecorder.app.media.Shots
 import com.srrecorder.app.media.Storage
@@ -88,6 +89,7 @@ class CaptureService : LifecycleService() {
         const val ACTION_CAM = "com.srrecorder.app.CAM"
         const val ACTION_MIC = "com.srrecorder.app.MIC"
         const val ACTION_INNER = "com.srrecorder.app.INNER"
+        const val ACTION_MARK = "com.srrecorder.app.MARK"
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
         const val EXTRA_MODE = "mode"
@@ -131,6 +133,12 @@ class CaptureService : LifecycleService() {
     private var stopAsked = false
     /** What happens during the recording, for its report. */
     private lateinit var log: Reports.Live
+
+    // What the short report and the moment marks need.
+    private var marks = MarkLog()
+    private var heatMax = 0
+    private var lowered = false
+    private var startWall = 0L
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -181,6 +189,12 @@ class CaptureService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        // A button of an old notification, after the recording's process has gone: there is nothing to act on.
+        if (intent?.action != ACTION_START && !::log.isInitialized) {
+            runCatching { getSystemService(NotificationManager::class.java).cancel(NID_FROZEN) }
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_START -> start(intent)
             ACTION_PAUSE -> pause()
@@ -191,6 +205,7 @@ class CaptureService : LifecycleService() {
             ACTION_CAM -> toggleCam()
             ACTION_MIC -> mute(true)
             ACTION_INNER -> mute(false)
+            ACTION_MARK -> mark()
             else -> if (projection == null) stopSelf()
         }
         return START_NOT_STICKY
@@ -203,6 +218,7 @@ class CaptureService : LifecycleService() {
         stopping = false
         stopAsked = false
         parts = 1; content = null; plan = null; rung = 0; seen = null; renewing = false
+        marks = MarkLog(); heatMax = 0; lowered = false; startWall = System.currentTimeMillis()
         p = prefs.now()
         log = Reports.Live(this)
         mode = intent.getIntExtra(EXTRA_MODE, MODE_RECORD)
@@ -557,7 +573,8 @@ class CaptureService : LifecycleService() {
                 }
                 if (went.isSuccess) {
                     out = next; plan = pl; rungs = list; rung = i
-                    if (!short) parts++
+                    // A first part shorter than a moment is thrown away, and its marks with it.
+                    if (short) marks.part(Rec.state.value.elapsed()) else { parts++; keepMarks(old.name) }
                     val size = "${pick.w}×${pick.h}"
                     val code = if (because == "turn") "turn" else "restart"
                     log.event(code, size)
@@ -721,14 +738,19 @@ class CaptureService : LifecycleService() {
             if (e is CodecEngine) {
                 if (bitrateOf != e.current) { bitrateOf = e.current; full = e.current.bitrate; if (heat.share < 1) e.setBitrate((full * heat.share).toInt()) }
                 val was = heat.share
-                if (heat.look(SystemClock.elapsedRealtime(), status, room)) {
+                if (p.heatSave && heat.look(SystemClock.elapsedRealtime(), status, room)) {
+                    lowered = true
                     e.setBitrate(maxOf(minOf(full, 2_000_000), (full * heat.share).toInt()))
                     val mb = Math.round(e.bitrate / 1e6)
                     log.event(if (heat.share < was) "heat_down" else "heat_up", mb)
                     if (!warnedHot) { warnedHot = true; toast(getString(R.string.hot_lowered, mb)) }
                 }
             }
+            heatMax = maxOf(heatMax, status)
             val hot = status >= android.os.PowerManager.THERMAL_STATUS_SEVERE || heat.share < 1
+            // The person keeps the quality as it is: the heat is only told of.
+            if (hot && !warnedHot && !(p.heatSave && e is CodecEngine)) { warnedHot = true; log.event("heat"); toast(getString(if (p.heatSave) R.string.hot else R.string.hot_can_lower)) }
+            // Past this the phone itself starts cutting: the file is closed while it still can be.
             if (status >= android.os.PowerManager.THERMAL_STATUS_CRITICAL) { toast(getString(R.string.hot_stop)); stopRecording("hot"); break }
             // The phone's own sound has been silent for long: an app may forbid recording it. Said once.
             val quiet = (e as? CodecEngine)?.innerSilentMs ?: -1L
@@ -781,6 +803,7 @@ class CaptureService : LifecycleService() {
         val old = out ?: return
         val next = runCatching { Storage.newVideo(this, p) }.getOrNull() ?: return
         out = next
+        keepMarks(old.name)
         parts++
         log.event("part", parts)
         log.open(next.uri)
@@ -813,6 +836,7 @@ class CaptureService : LifecycleService() {
             e.limit = p.sizeLimitMb * 1_000_000L
             e.nextFile = { runCatching { Storage.newVideo(this, p) }.getOrNull() }
             e.fileDone = { o, ok ->
+                keepMarks(o.name)
                 parts++
                 log.event("part", parts)
                 log.open(e.current.uri)
@@ -888,6 +912,8 @@ class CaptureService : LifecycleService() {
         val e = engine ?: return
         if (shooting || renewing || !Rec.state.value.recording || mode != MODE_RECORD) return
         shooting = true
+        // A screenshot is also a moment worth finding again in the video.
+        addMark(false)
         lifecycleScope.launch {
             val reader = ImageReader.newInstance(vdW, vdH, PixelFormat.RGBA_8888, 2)
             val got = CompletableDeferred<Bitmap?>()
@@ -919,6 +945,24 @@ class CaptureService : LifecycleService() {
         }
     }
 
+    /** «Отметка»: the moment is kept with the file, to jump to it or cut a clip around it later. */
+    private fun mark() = addMark(true)
+
+    private fun addMark(say: Boolean) {
+        val s = Rec.state.value
+        if (!s.recording) return
+        val t = s.elapsed()
+        if (!marks.add(t)) return
+        log.event("mark")
+        Rec.set(null) { it.copy(marks = marks.total) }
+        if (say) toast(getString(R.string.mark_done, Rec.clock(marks.inFile(t))))
+    }
+
+    /** The marks so far belong to the file that ends here. */
+    private fun keepMarks(name: String) {
+        com.srrecorder.app.core.Marks.put(this, name, marks.part(Rec.state.value.elapsed()))
+    }
+
     // ---------------- stop ----------------
 
     private fun stopRecording(reason: String = "user") {
@@ -935,6 +979,7 @@ class CaptureService : LifecycleService() {
         log.close()
         startJob?.cancel()
         limitJob?.cancel()
+        val st = Rec.state.value
         Rec.set(this) { it.copy(phase = Phase.STOPPING) }
         removeExtras()
         val e = engine
@@ -978,6 +1023,9 @@ class CaptureService : LifecycleService() {
                 e == null -> Rec.state.value.error
                 else -> getString(R.string.err_empty)
             }
+            val fileName = if (saved != null) o?.name.orEmpty() else ""
+            if (fileName.isNotEmpty()) com.srrecorder.app.core.Marks.put(this@CaptureService, fileName, marks.part(elapsed))
+            report(st, e, fileName, elapsed, reason, error)
             Rec.set(this@CaptureService) { RecState(lastSaved = saved ?: it.lastSaved, lastShot = it.lastShot, error = error) }
             saved?.let { Done.video(this@CaptureService, it, elapsed, when (reason) {
                 "lock" -> R.string.stopped_lock
@@ -1004,6 +1052,21 @@ class CaptureService : LifecycleService() {
         if (strict) log.event("repeats", "%.1f".format(java.util.Locale.US, r.repeats), comp?.missed ?: 0)
     }
 
+    /** The recording's short report for «Диагностика»: kept on the phone only. */
+    private fun report(st: RecState, e: Engine?, file: String, ms: Long, why: String, error: String?) {
+        val r = (e as? CodecEngine)?.takeIf { ms >= 2000 }?.meter?.summary(ms * 1000)
+        runCatching {
+            com.srrecorder.app.core.Sessions.add(this, com.srrecorder.app.core.Session(
+                at = startWall, file = file, w = st.w, h = st.h, fpsWanted = st.fpsChosen,
+                fpsAvg = r?.avg?.toFloat() ?: -1f, fpsLow = r?.min ?: -1,
+                codec = st.codec, encoder = rungs.getOrNull(rung)?.codec.orEmpty(), bitrate = (e as? CodecEngine)?.bitrate ?: 0, ms = ms, bytes = st.bytes,
+                sound = st.sound, tracks = (e as? CodecEngine)?.audioTracks ?: if (st.sound != 0) 1 else 0, engine = st.engineName,
+                end = if (error != null && why == "user") "error" else why, error = error.orEmpty(), heatMax = heatMax, lowered = lowered,
+                marks = marks.total, parts = st.parts,
+            ))
+        }
+    }
+
     private fun removeExtras() {
         displayListener?.let { getSystemService(DisplayManager::class.java).unregisterDisplayListener(it) }; displayListener = null
         runCatching { getSystemService(NotificationManager::class.java).cancel(NID_FROZEN) }
@@ -1028,6 +1091,7 @@ class CaptureService : LifecycleService() {
         removeExtras()
         runCatching { mp?.unregisterCallback(projectionCallback) }
         runCatching { mp?.stop() }
+        if (mode == MODE_RECORD) report(Rec.state.value, null, "", 0, "error", msg)
         Rec.set(this) { RecState(lastSaved = it.lastSaved, lastShot = it.lastShot, error = msg) }
         toast(msg)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

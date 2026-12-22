@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -132,6 +135,7 @@ fun Viewer(item: Item, trim: Boolean = false, outside: Boolean = false, onClose:
 @Composable
 private fun ImagePart(item: Item) {
     val ctx = LocalContext.current
+    if (item.name.endsWith(".gif", true) && android.os.Build.VERSION.SDK_INT >= 28) { GifPart(item); return }
     val bmp by produceState<Bitmap?>(null, item.uri) {
         value = withContext(Dispatchers.IO) {
             runCatching {
@@ -167,7 +171,7 @@ private fun ImagePart(item: Item) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modifier) {
@@ -187,6 +191,9 @@ private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modif
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    // Moments marked while recording: jump to one, or cut a short clip around it.
+    val marks = remember(item.name) { com.srrecorder.app.core.Marks.get(ctx, item.name) }
+    var picked by remember { mutableStateOf<Long?>(null) }
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -236,13 +243,41 @@ private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modif
                         )
                         if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
                         Text(stringResource(R.string.trim_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.gif_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                         Spacer(Modifier.height(10.dp))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!trimming && marks.isNotEmpty()) {
+                    Text(stringResource(R.string.marks_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)) {
+                        items(marks.size) { k ->
+                            val m = marks[k]
+                            androidx.compose.material3.FilterChip(
+                                selected = picked == m,
+                                onClick = { picked = m; player.seekTo(m.coerceAtLeast(0)); player.play() },
+                                label = { Text(fmtDur(m)) },
+                                leadingIcon = { Icon(Icons.Outlined.Flag, null, Modifier.size(16.dp)) },
+                            )
+                        }
+                    }
+                }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!trimming) {
                         OutlinedButton(onClick = { trimming = true; range = 0f..1f }, enabled = duration > 0) {
                             Icon(Icons.Rounded.ContentCut, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.trim))
+                        }
+                        picked?.let { m ->
+                            // A clip from 10 s before the mark to 5 s after it; the borders can still be moved.
+                            FilledTonalButton(onClick = {
+                                if (duration > 0) {
+                                    val a = ((m - 10_000).coerceAtLeast(0).toFloat() / duration).coerceIn(0f, 1f)
+                                    val b = ((m + 5_000).coerceAtMost(duration).toFloat() / duration).coerceIn(0f, 1f)
+                                    trimming = true; range = a..maxOf(b, (a + 0.01f).coerceAtMost(1f))
+                                    player.seekTo((a * duration).toLong())
+                                }
+                            }, enabled = duration > 0) {
+                                Icon(Icons.Outlined.Flag, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.mark_clip))
+                            }
                         }
                     } else {
                         OutlinedButton(onClick = { trimming = false }, enabled = !busy) { Text(stringResource(R.string.cancel)) }
@@ -266,9 +301,51 @@ private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modif
                                 }
                             },
                         ) { Text(stringResource(R.string.save_piece)) }
+                        // The same piece as an animated GIF (up to 15 s): made on the phone, no watermark.
+                        val gifOk = duration > 0 && ((range.endInclusive - range.start) * duration).toLong() in 300..com.srrecorder.app.media.Gif.MAX_MS
+                        OutlinedButton(
+                            enabled = !busy && gifOk,
+                            onClick = {
+                                busy = true; progress = 0f
+                                player.pause()
+                                val from = (range.start * duration).toLong()
+                                val to = (range.endInclusive * duration).toLong()
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) {
+                                        runCatching { com.srrecorder.app.media.Gif.make(ctx, App.app.settings.now(), item, from, to) { progress = it } }
+                                    }
+                                    busy = false
+                                    if (r.isSuccess) {
+                                        Toast.makeText(ctx, R.string.gif_saved, Toast.LENGTH_SHORT).show()
+                                        Lib.refresh(ctx)
+                                    } else Toast.makeText(ctx, ctx.getString(R.string.err_gif, r.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
+                                }
+                            },
+                        ) { Text("GIF") }
                     }
                 }
             }
+        }
+    }
+}
+
+/** An animated GIF made from a recording, played in a loop (Android 9 and newer). */
+@androidx.annotation.RequiresApi(28)
+@Composable
+private fun GifPart(item: Item) {
+    val ctx = LocalContext.current
+    val drawable by produceState<android.graphics.drawable.Drawable?>(null, item.uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(ctx.contentResolver, item.uri)) }.getOrNull()
+        }
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        drawable?.let { d ->
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { c -> android.widget.ImageView(c).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } },
+                update = { v -> v.setImageDrawable(d); (d as? android.graphics.drawable.AnimatedImageDrawable)?.start() },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

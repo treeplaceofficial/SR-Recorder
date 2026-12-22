@@ -66,3 +66,30 @@ class ShotTile : TileService() {
         if (s.recording || !s.busy) launch(CaptureService.MODE_SHOT)
     }
 }
+
+/**
+ * Asks the system to put the two tiles into the quick settings panel (Android 13+), one after the other.
+ * Only from the app on screen, after the person tapped: the system shows its own question each time.
+ */
+object TileAsk {
+    fun ask(ctx: android.content.Context, done: (Int) -> Unit) {
+        if (Build.VERSION.SDK_INT < 33) { done(-1); return }
+        val sbm = ctx.getSystemService(android.app.StatusBarManager::class.java) ?: run { done(-1); return }
+        var added = 0
+        fun one(cls: Class<*>, label: Int, icon: Int, next: () -> Unit) {
+            runCatching {
+                sbm.requestAddTileService(
+                    android.content.ComponentName(ctx, cls), ctx.getString(label),
+                    android.graphics.drawable.Icon.createWithResource(ctx, icon), ctx.mainExecutor,
+                ) { r ->
+                    if (r == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+                        r == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) added++
+                    next()
+                }
+            }.onFailure { next() }
+        }
+        one(RecordTile::class.java, R.string.tile_record, R.drawable.ic_rec) {
+            one(ShotTile::class.java, R.string.screenshot, R.drawable.ic_shot) { done(added) }
+        }
+    }
+}

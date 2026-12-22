@@ -41,6 +41,33 @@ class AudioCapture(
         /** Whether this phone offers a microphone without its processing (noise cancelling, gain). */
         fun hasRaw(ctx: Context): Boolean =
             ctx.getSystemService(AudioManager::class.java).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+
+        /** A microphone the person can pick: the key kept in the settings and its kind. */
+        class Input(val key: String, val type: Int, val address: String, val product: String)
+
+        private val PICKABLE = setOf(
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+        )
+
+        /**
+         * The microphones the phone reports now. Bluetooth headsets are left out: their microphone needs a call-style
+         * connection that a recorder cannot hold open honestly.
+         */
+        fun inputs(ctx: Context): List<Input> = runCatching {
+            ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+                .filter { it.type in PICKABLE }
+                .map { Input("${it.type}:${it.address}", it.type, it.address.orEmpty(), it.productName?.toString().orEmpty()) }
+                .distinctBy { it.key }
+        }.getOrDefault(emptyList())
+
+        private fun device(ctx: Context, key: String): android.media.AudioDeviceInfo? {
+            if (key.isEmpty()) return null
+            return runCatching {
+                ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+                    .firstOrNull { "${it.type}:${it.address}" == key }
+            }.getOrNull()
+        }
     }
 
     private val rate = p.sampleRate
@@ -296,6 +323,8 @@ class AudioCapture(
             }.onFailure { Log.w(TAG, "mic $src, older way", it) }.getOrNull()
             if (r != null) {
                 watch(r)
+                // The microphone the person picked; when it is gone (a headset unplugged), the phone's own choice.
+                device(ctx, p.micDevice)?.let { d -> runCatching { r.setPreferredDevice(d) } }
                 // The phone's own noise suppression, when asked for and when the phone has it.
                 if (p.micClean && android.media.audiofx.NoiseSuppressor.isAvailable()) {
                     suppressor = runCatching { android.media.audiofx.NoiseSuppressor.create(r.audioSessionId)?.apply { enabled = true } }.getOrNull()

@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.ContentValues
+import kotlinx.coroutines.launch
 import android.content.Context
 import android.content.IntentSender
 import android.content.pm.PackageManager
@@ -209,7 +210,7 @@ object Storage {
         return runCatching { android.os.StatFs(Environment.getDataDirectory().path).availableBytes }.getOrDefault(0L)
     }
 
-    private fun newOut(ctx: Context, p: Prefs, mime: String, ext: String, dir: String, fixed: String? = null): Out {
+    internal fun newOut(ctx: Context, p: Prefs, mime: String, ext: String, dir: String, fixed: String? = null): Out {
         val name = fixed ?: name(p, ext)
         if (treeUsable(ctx, p.folder)) {
             runCatching {
@@ -290,7 +291,7 @@ object Storage {
         // Anything begun before this process ([before], seconds) belongs to one that is gone.
         val cut = before
         for (coll in listOf(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY))) {
-            val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED)
+            val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DISPLAY_NAME)
             val sel = "${MediaStore.MediaColumns.IS_PENDING}=1 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
             val args = arrayOf("%/$FOLDER/%")
             val c = if (Build.VERSION.SDK_INT >= 30) {
@@ -306,6 +307,7 @@ object Storage {
             c?.use {
                 while (it.moveToNext()) {
                     if (it.getLong(1) >= cut) continue
+                    val dname = it.getString(2).orEmpty()
                     val uri = ContentUris.withAppendedId(coll, it.getLong(0))
                     val plays = coll.toString().contains("video") && runCatching {
                         ctx.contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
@@ -327,7 +329,13 @@ object Storage {
                         // Then into an ordinary MP4, as a recording that ended well would be.
                         val keep = runCatching { classicStore(ctx, coll, uri) }.getOrNull() ?: uri
                         runCatching { ctx.contentResolver.update(keep, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
-                            .onSuccess { saved++ }
+                            .onSuccess {
+                                saved++
+                                // Shown in the list as «восстановлено», so the person knows this one was saved after a crash.
+                                val name = dname.removeSuffix("_sr.mp4").let { n -> if (n.endsWith(".mp4")) n else "$n.mp4" }
+                                val app = ctx.applicationContext as com.srrecorder.app.App
+                                app.scope.launch { app.settings.update { p -> p.copy(recovered = p.recovered + name) } }
+                            }
                     } else runCatching { ctx.contentResolver.delete(uri, null, null) }
                 }
             }
@@ -417,6 +425,8 @@ object Storage {
                     Item.Where.FILE -> it.uri.path?.let { p -> File(p).delete() }
                 }
                 Reports.forget(ctx, it.uri)
+                Reports.forgetOld(ctx, it.name)
+                com.srrecorder.app.core.Marks.drop(ctx, it.name)
             } catch (e: SecurityException) {
                 if (Build.VERSION.SDK_INT >= 30) asks += it.uri
                 else if (Build.VERSION.SDK_INT == 29 && e is RecoverableSecurityException) return e.userAction.actionIntent.intentSender
@@ -431,13 +441,28 @@ object Storage {
         val ext = item.name.substringAfterLast('.', "")
         val clean = newName.trim().replace(Regex("[\\\\/:*?\"<>|]"), "-").let { if (ext.isNotEmpty() && !it.endsWith(".$ext")) "$it.$ext" else it }
         if (clean.isBlank()) return false
-        return runCatching {
+        val ok = runCatching {
             when (item.where) {
                 Item.Where.STORE -> ctx.contentResolver.update(item.uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, clean) }, null, null) > 0
                 Item.Where.TREE -> DocumentsContract.renameDocument(ctx.contentResolver, item.uri, clean)?.also { Reports.move(ctx, item.uri, it) } != null
                 Item.Where.FILE -> item.uri.path?.let { p -> File(File(p).parentFile, clean).let { n -> File(p).renameTo(n).also { ok -> if (ok) Reports.move(ctx, item.uri, Uri.fromFile(n)) } } } ?: false
             }
         }.getOrDefault(false)
+        // What is kept by the name (marks, favourite, recovered) follows the file.
+        if (ok && clean != item.name) {
+            com.srrecorder.app.core.Marks.rename(ctx, item.name, clean)
+            Reports.renamed(ctx, item.name, clean)
+            val app = ctx.applicationContext as com.srrecorder.app.App
+            app.scope.launch {
+                app.settings.update { p ->
+                    p.copy(
+                        favs = if (item.name in p.favs) p.favs - item.name + clean else p.favs,
+                        recovered = if (item.name in p.recovered) p.recovered - item.name + clean else p.recovered,
+                    )
+                }
+            }
+        }
+        return ok
     }
 
     /** A content:// address other apps can open. */

@@ -56,6 +56,8 @@ data class RecState(
     val hasInner: Boolean = false,
     val micOff: Boolean = false,
     val innerOff: Boolean = false,
+    /** Moments marked in this recording. */
+    val marks: Int = 0,
 ) {
     val busy get() = phase != Phase.IDLE
     val recording get() = phase == Phase.RECORDING || phase == Phase.PAUSED
