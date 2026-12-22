@@ -98,7 +98,7 @@ class CodecEngine(
         private val grid = TimeGrid(pick.fps)
         @Volatile var needKey = false
         private var shift = Long.MIN_VALUE
-        private var lastT = -1_000_000L
+        private val repeats = Repeats()
         private var flooded = false
         @Volatile private var closing = false
         /** The encoder has failed: there is nothing to wait for. */
@@ -157,8 +157,7 @@ class CodecEngine(
             info.presentationTimeUs = if (strict) t else grid.place(t)
             if (!strict) {
                 // The encoder itself repeats a still picture after 100 ms: that is not a new frame of the screen.
-                pacing.count(t, t - lastT < 95_000 || lastT < 0)
-                lastT = t
+                pacing.count(t, repeats.fresh(t))
                 if (grid.lag > maxOf(3, pick.fps / 8)) {
                     // The encoder lets more in than it was told: start again from a whole picture, and have the rest dropped before it.
                     ask()

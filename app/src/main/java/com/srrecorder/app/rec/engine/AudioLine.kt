@@ -10,6 +10,15 @@ import kotlin.math.roundToInt
  * - more than 40 ms means the source stood still or skipped: then there is silence, or the double part goes.
  */
 class AudioLine(rate: Int, private val ch: Int) {
+    companion object {
+        /**
+         * Where to go on from when the sound encoder has fallen behind: the place itself, or, when more than a second
+         * and a half is missing (the line soon forgets it), half a second before [now]. The rest is a gap, and the sound
+         * stays with the picture.
+         */
+        fun catchUp(out: Long, now: Long, rate: Int): Long = if (now - out > rate * 3L / 2) now - rate / 2 else out
+    }
+
     private val cap = rate * 2
     private val ring = ShortArray(cap * ch)
     private val far = rate / 25

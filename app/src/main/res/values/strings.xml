@@ -656,4 +656,5 @@
     <string name="note_lowered">The phone got hot, the bitrate went down to %1$s Mbit/s</string>
     <string name="h2_size">Larger is more visible but covers more of the video</string>
     <string name="ev_slow_storage">the storage was too slow, the bitrate went down to %1$s Mbit/s</string>
+    <string name="ev_sound_behind">the phone could not encode the sound in time, some of it is missing</string>
 </resources>

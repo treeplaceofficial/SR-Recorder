@@ -657,4 +657,5 @@
     <string name="note_lowered">Телефон грелся, битрейт опускался до %1$s Мбит/с</string>
     <string name="h2_size">Крупнее — заметнее, но больше закрывает видео</string>
     <string name="ev_slow_storage">память телефона не успевала записывать, битрейт снижен до %1$s Мбит/с</string>
+    <string name="ev_sound_behind">телефон не успевал кодировать звук, часть звука пропущена</string>
 </resources>

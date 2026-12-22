@@ -107,6 +107,7 @@ object Reports {
             "inner_off" -> s(R.string.ev_inner_off)
             "inner_on" -> s(R.string.ev_inner_on)
             "inner_silent" -> s(R.string.ev_inner_silent)
+            "sound_behind" -> s(R.string.ev_sound_behind)
             "sound_failed" -> s(R.string.ev_sound_failed)
             "no_frames" -> s(R.string.ev_no_frames)
             "overload" -> s(R.string.ev_overload)

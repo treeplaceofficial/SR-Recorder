@@ -115,6 +115,19 @@ class Pacer(val fps: Int) {
     fun finish(endUs: Long, repeat: (Long) -> Unit) { if (begun) fill(slot(endUs) - 1, repeat) }
 }
 
+/** Tells the screen's new pictures from the ones the encoder repeats itself: 100 ms after the last, ten times at most. */
+class Repeats {
+    private var last = Long.MIN_VALUE
+    private var row = 0
+
+    fun fresh(tUs: Long): Boolean {
+        val gap = if (last == Long.MIN_VALUE) 0 else tUs - last
+        last = tUs
+        row = if (gap in 95_000..106_000) row + 1 else 0
+        return row == 0 || row > 10
+    }
+}
+
 /**
  * Counts the new screen frames in each second of the recording by the frames' own times,
  * so the number shown is never above the chosen rate. It counts the whole screen, not one app.

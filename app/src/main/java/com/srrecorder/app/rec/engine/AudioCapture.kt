@@ -219,6 +219,8 @@ class AudioCapture(
     /** Until when (raw system time, µs) the sound is wanted; set when the recording stops. */
     @Volatile private var until = Long.MAX_VALUE
 
+    private var behind = false
+
     private fun loop(e: MediaCodec, e2: MediaCodec?) {
         val block = 1024
         val a = ShortArray(block * channels)
@@ -246,6 +248,8 @@ class AudioCapture(
                     drain(e, info, false, Mux.AUDIO)
                     if (e2 != null) { feed(e2, b, b.size, pts); drain(e2, info2, false, Mux.AUDIO2) }
                     out += block
+                    val to = AudioLine.catchUp(out, frame(System.nanoTime()), rate)
+                    if (to != out) { out = to; if (!behind) { behind = true; onEvent?.invoke("sound_behind") } }
                     if (pts > until) running = false
                 }
                 if (!any && running) Thread.sleep(5)
