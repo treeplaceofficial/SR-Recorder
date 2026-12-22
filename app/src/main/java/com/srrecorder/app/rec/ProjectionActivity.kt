@@ -74,14 +74,22 @@ class ProjectionActivity : ComponentActivity() {
 
     private fun ask() {
         val mpm = getSystemService(MediaProjectionManager::class.java)
-        val whole = prefs.now().wholeScreen
+        val p = prefs.now()
+        val whole = p.wholeScreen
+        // The panel on screen stays out of the video only when one app is recorded (Android 14+):
+        // with the panel on, the system dialog offers that first; the person still decides.
+        val panel = mode == CaptureService.MODE_RECORD && p.bubble && !whole
+        if (panel && Build.VERSION.SDK_INT in 34..36 && !p.tipApp) {
+            Toast.makeText(this, R.string.tip_one_app, Toast.LENGTH_LONG).show()
+            com.srrecorder.app.App.app.scope.launch { prefs.update { it.copy(tipApp = true) } }
+        }
         val i = when {
             Build.VERSION.SDK_INT >= 34 && whole -> mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-            // Android 17: the dialog opens on "entire screen" (the person can still pick one app).
+            // Android 17: the dialog opens on "entire screen", or on "one app" when the panel is on.
             Build.VERSION.SDK_INT >= 37 -> runCatching {
                 mpm.createScreenCaptureIntent(MediaProjectionConfig.Builder()
-                    .setInitiallySelectedSource(MediaProjectionConfig.PROJECTION_SOURCE_DISPLAY)
-                    .setAudioRequested(prefs.now().needsInner)
+                    .setInitiallySelectedSource(if (panel) MediaProjectionConfig.PROJECTION_SOURCE_APP else MediaProjectionConfig.PROJECTION_SOURCE_DISPLAY)
+                    .setAudioRequested(p.needsInner)
                     .build())
             }.getOrElse { mpm.createScreenCaptureIntent() }
             else -> mpm.createScreenCaptureIntent()

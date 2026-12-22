@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Layers
@@ -94,6 +95,7 @@ fun SupportScreen() {
     var privacy by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var diag by remember { mutableStateOf(false) }
     val iconNow = com.srrecorder.app.ui.prefs().icon
     val icon = remember(iconNow) { com.srrecorder.app.ui.AppIcon.bitmap(ctx, iconNow, 192)?.asImageBitmap() }
 
@@ -129,6 +131,7 @@ fun SupportScreen() {
             })
 
             Header(stringResource(R.string.h_help))
+            ItemRow(Icons.Outlined.MonitorHeart, stringResource(R.string.diag), stringResource(R.string.diag_sub), onClick = { diag = true })
             val last = remember(resumed) { Crash.lastError(ctx) }
             ItemRow(Icons.Outlined.BugReport, stringResource(R.string.last_error), if (last != null) stringResource(R.string.last_error_hint) else stringResource(R.string.no_errors), enabled = last != null, onClick = { error = last })
             ItemRow(Icons.Outlined.Restore, stringResource(R.string.reset), stringResource(R.string.reset_sub), onClick = { reset = true })
@@ -165,9 +168,11 @@ fun SupportScreen() {
         onDismissRequest = { reset = false },
         title = { Text(stringResource(R.string.reset)) },
         text = { Text(stringResource(R.string.reset_text)) },
-        confirmButton = { TextButton(onClick = { reset = false; save { Prefs(welcomed = true, version = it.version) } }) { Text(stringResource(R.string.reset)) } },
+        // The settings go back to their start; the library's own marks (favourites, recovered) and the icon stay.
+        confirmButton = { TextButton(onClick = { reset = false; save { Prefs(welcomed = true, version = it.version, icon = it.icon, favs = it.favs, recovered = it.recovered, tipXiaomi = it.tipXiaomi) } }) { Text(stringResource(R.string.reset)) } },
         dismissButton = { TextButton(onClick = { reset = false }) { Text(stringResource(R.string.cancel)) } },
     )
+    if (diag) DiagnosticsScreen { diag = false }
     error?.let { text ->
         AlertDialog(
             onDismissRequest = { error = null },

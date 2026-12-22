@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -74,7 +75,7 @@ data class Prefs(
     // first run
     val welcomed: Boolean = false,
     // 1.1: as in the original app
-    val profile: Int = 3,             // 0 own, 1 stability, 2 balance, 3 maximum for this phone
+    val profile: Int = 3,             // 0 own, 1 stability, 2 balance, 3 maximum for this phone, 4 space saving
     val prefix: String = "SR",
     val micRaw: Boolean = false,      // unprocessed microphone where the phone has it
     val split: Boolean = false,       // microphone and phone sound as two tracks
@@ -120,6 +121,15 @@ data class Prefs(
     val icon: Int = 2,                // the app icon: 0 classic, 1 tonal, 2 AMOLED, 3 neon, 4 mint
     val testSig: String = "",         // what the encoder test measured: device, encoder, size, rate
     val testFps: Int = 0,             // frames a second the encoder kept up with (0 = not tested)
+    // 1.2: TZ 3.1
+    val heatSave: Boolean = false,    // lower the bitrate when the phone gets very hot (only when the person turns it on)
+    val micDevice: String = "",       // microphone: "" automatic, else "type:address" of the input
+    val bubbleXL: Float = 1f,         // the floating button's place in landscape
+    val bubbleYL: Float = 0.3f,
+    val libSort: Int = 0,             // videos: 0 newest, 1 oldest, 2 biggest, 3 longest, 4 name
+    val favs: Set<String> = emptySet(),      // favourite recordings, by file name
+    val recovered: Set<String> = emptySet(), // recordings saved after a crash, by file name
+    val tipApp: Boolean = false,      // the «one app keeps the panel out of the video» tip was shown
 ) {
     val hasAudio get() = audio != AUDIO_NONE
     val needsMic get() = audio == AUDIO_MIC || audio == AUDIO_BOTH
@@ -224,6 +234,14 @@ class Settings(private val context: Context, scope: CoroutineScope) {
         val testSig = stringPreferencesKey("test_sig")
         val testFps = intPreferencesKey("test_fps")
         val version = intPreferencesKey("version")
+        val heatSave = booleanPreferencesKey("heat_save")
+        val micDevice = stringPreferencesKey("mic_device")
+        val bubbleXL = floatPreferencesKey("bubble_xl")
+        val bubbleYL = floatPreferencesKey("bubble_yl")
+        val libSort = intPreferencesKey("lib_sort")
+        val favs = stringSetPreferencesKey("favs")
+        val recovered = stringSetPreferencesKey("recovered")
+        val tipApp = booleanPreferencesKey("tip_app")
     }
 
     private fun read(p: Preferences): Prefs {
@@ -300,6 +318,10 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             safeFile = p[K.safeFile] ?: d.safeFile, island = p[K.island] ?: d.island, islandShow = p[K.islandShow] ?: d.islandShow,
             icon = p[K.icon] ?: d.icon,
             testSig = p[K.testSig] ?: d.testSig, testFps = p[K.testFps] ?: d.testFps,
+            heatSave = p[K.heatSave] ?: d.heatSave, micDevice = p[K.micDevice] ?: d.micDevice,
+            bubbleXL = p[K.bubbleXL] ?: d.bubbleXL, bubbleYL = p[K.bubbleYL] ?: d.bubbleYL,
+            libSort = p[K.libSort] ?: d.libSort, favs = p[K.favs] ?: d.favs, recovered = p[K.recovered] ?: d.recovered,
+            tipApp = p[K.tipApp] ?: d.tipApp,
         )
     }
 
@@ -338,6 +360,8 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             p[K.textPct] = n.textPct; p[K.textAnchor] = n.textAnchor; p[K.textBold] = n.textBold; p[K.codecAuto] = n.codecAuto
             p[K.safeFile] = n.safeFile; p[K.island] = n.island; p[K.islandShow] = n.islandShow
             p[K.icon] = n.icon; p[K.testSig] = n.testSig; p[K.testFps] = n.testFps
+            p[K.heatSave] = n.heatSave; p[K.micDevice] = n.micDevice; p[K.bubbleXL] = n.bubbleXL; p[K.bubbleYL] = n.bubbleYL
+            p[K.libSort] = n.libSort; p[K.favs] = n.favs; p[K.recovered] = n.recovered; p[K.tipApp] = n.tipApp
         }
     }
 
@@ -352,6 +376,8 @@ class Settings(private val context: Context, scope: CoroutineScope) {
             1 -> p.copy(profile = 1, resolution = 1080, fps = 60, bitrate = 0, codecAuto = false, hevc = false, av1 = false, engine = 0, bitrateMode = 0)
             2 -> p.copy(profile = 2, resolution = 0, fps = 60, bitrate = 0, codecAuto = true, engine = 0, bitrateMode = 0)
             3 -> p.copy(profile = 3, resolution = 0, fps = 0, bitrate = -1, codecAuto = true, engine = 0, bitrateMode = 0)
+            // Long recordings: a modest size and rate, the smaller codec, the file grows slowly.
+            4 -> p.copy(profile = 4, resolution = 720, fps = 30, bitrate = 0, codecAuto = true, engine = 0, bitrateMode = 0)
             else -> p.copy(profile = 0)
         }
     }

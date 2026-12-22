@@ -20,8 +20,8 @@ android {
         applicationId = "com.srrecorder.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20102
-        versionName = "1.1.2"
+        versionCode = 20200
+        versionName = "1.2.0"
     }
     androidResources { localeFilters += listOf("en", "ru"); generateLocaleConfig = true }
     signingConfigs {

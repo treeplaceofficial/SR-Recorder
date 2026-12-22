@@ -53,6 +53,7 @@ object Actions {
         val uris = ArrayList(items.map { Storage.shareable(ctx, it) })
         val type = when {
             items.all { it.video } -> "video/*"
+            items.all { it.name.endsWith(".gif", true) } -> "image/gif"
             items.none { it.video } -> "image/*"
             else -> "*/*"
         }

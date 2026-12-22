@@ -45,6 +45,8 @@ data class RecState(
     val parts: Int = 0,
     /** Bytes in the current file. */
     val bytes: Long = 0,
+    /** Moments marked in this recording. */
+    val marks: Int = 0,
 ) {
     val busy get() = phase != Phase.IDLE
     val recording get() = phase == Phase.RECORDING || phase == Phase.PAUSED
