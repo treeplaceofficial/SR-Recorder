@@ -79,9 +79,9 @@
     <string name="or_auto">As the phone is held</string>
     <string name="or_portrait">Portrait</string>
     <string name="or_landscape">Landscape</string>
-    <string name="engine">Recording engine</string>
-    <string name="engine_codec">Advanced engine (high frame rate)</string>
-    <string name="engine_recorder">Standard engine (more stable)</string>
+    <string name="engine">Recording method</string>
+    <string name="engine_codec">Full (high frame rate)</string>
+    <string name="engine_recorder">Simple (for difficult phones)</string>
     <string name="whole_screen">Whole screen only</string>
     <string name="whole_screen_hint">Do not offer recording a single app</string>
     <string name="source">Sound source</string>
@@ -154,10 +154,10 @@
     <string name="err_rename">Could not rename</string>
     <string name="err_folder">This folder cannot be used</string>
     <string name="err_trim">Could not trim: %1$s</string>
-    <string name="h_control">Control settings</string>
-    <string name="h_video">Video settings</string>
+    <string name="h_control">Recording control</string>
+    <string name="h_video">Video quality</string>
     <string name="h_files">Files</string>
-    <string name="h_audio">Audio settings</string>
+    <string name="h_audio">Sound</string>
     <string name="h_camera">Camera</string>
     <string name="h_overlay">Watermark</string>
     <string name="h_shots">Screenshot</string>
@@ -165,9 +165,9 @@
     <string name="h_between">Between recordings</string>
     <string name="h_help">Help</string>
     <string name="current">Current: %1$s</string>
-    <string name="engine_inner">Only the advanced engine records app sound — it is used for such recordings by itself</string>
-    <string name="magic">Magic button</string>
-    <string name="magic_sub">Magic button settings</string>
+    <string name="engine_inner">Only the full method records app sound — it is used for such recordings by itself</string>
+    <string name="magic">Floating button</string>
+    <string name="magic_sub">While recording: look, size and gestures</string>
     <string name="magic_show">Show while recording</string>
     <string name="magic_simple">Simple button with gestures</string>
     <string name="magic_simple_sub">Tap — pause, double tap — stop, long press — screenshot</string>
@@ -175,8 +175,8 @@
     <string name="magic_alpha">Opacity when idle</string>
     <string name="lock">Lock position</string>
     <string name="lock_sub">Cannot be moved by accident</string>
-    <string name="stop_options">Stop options</string>
-    <string name="stop_options_sub">Choose how to stop recording</string>
+    <string name="stop_options">Ways to finish</string>
+    <string name="stop_options_sub">The notification, shaking and other ways</string>
     <string name="stop_notif">From the notification</string>
     <string name="stop_notif_sub">The Stop button is always in the recording notification</string>
     <string name="stop_screen_off">Stop when the screen turns off</string>
@@ -240,7 +240,7 @@
     <string name="more">More</string>
     <string name="info">Details</string>
     <string name="empty_videos_hint">Tap the blue button to start recording</string>
-    <string name="empty_shots_hint">Take one with the button above or the magic button while recording</string>
+    <string name="empty_shots_hint">Take one with the button above or the floating button while recording</string>
     <string name="mbps_s">%1$s Mbit/s</string>
     <string name="mbps_f">%1$s Mbit/s</string>
     <string name="free_for">Free %1$s · enough for about %2$s</string>
@@ -448,7 +448,7 @@
     <string name="ev_resume">Resumed</string>
     <string name="ev_part">Part %1$s began</string>
     <string name="ev_heat_down">Heat: bitrate lowered to %1$s Mbit/s</string>
-    <string name="ev_engine">The chosen engine did not start, the other one is used: %1$s</string>
+    <string name="ev_engine">The chosen recording method did not start, the other one is used: %1$s</string>
     <string name="ev_compositor">The picture compositor did not start, no watermark or picture format: %1$s</string>
     <string name="ev_failure">Failure: %1$s</string>
     <string name="ev_stop">Stopped: %1$s</string>
@@ -513,7 +513,7 @@
     <string name="st_write">the file could not be written any more</string>
     <string name="cfr_off">The recording follows the game: 60 at 60, 120 at 120. Less heat, a smaller file</string>
     <string name="cfr_on">Every frame in its place, handy for editing. More heat</string>
-    <string name="cfr_engine">Works only with the advanced engine: it will be used for the recording</string>
+    <string name="cfr_engine">Works only with the full method: it will be used for the recording</string>
     <string name="fps_at">%1$d FPS — encoder: works at %2$s</string>
     <string name="rung_mark">What you chose does not work on this phone, %1$s is recorded</string>
     <string name="fps_lowered">The screen shows at most %1$d Hz: recording runs at %1$d FPS instead of %2$d</string>
@@ -611,7 +611,7 @@
     <string name="no_inner_track">This recording has no app sound: the source is chosen before recording, Android 10 or newer</string>
     <string name="panel_close">Close the panel</string>
     <string name="h2_countdown">Time to open the app you need before the recording begins</string>
-    <string name="h2_engine">The advanced one does everything; take the plain one only if the first does not work</string>
+    <string name="h2_engine">The full one does everything; take the simple one only if the full one does not work</string>
     <string name="h2_aspect">As on the phone, or for TikTok and YouTube: the rest is cut off or becomes bars</string>
     <string name="h2_resolution">Higher is sharper, but the file is larger and the phone gets warmer</string>
     <string name="h2_orientation">Auto turns the video with the phone, the others keep it one way</string>
@@ -657,7 +657,7 @@
     <!-- 1.5.0: from the 1.2 line -->
     <string name="prof_save">Space saving</string>
     <string name="prof_save_sub">720p, 30 FPS, optimal bitrate and the better codec — for long recordings, the file grows slowly</string>
-    <string name="hot_can_lower">The phone is very hot. So that the recording does not break off, you can turn on “Lower the bitrate when hot” in the video settings</string>
+    <string name="hot_can_lower">The phone is very hot. So that the recording does not break off, you can turn on “Lower the bitrate when hot”: Settings, “Video quality”</string>
     <string name="mark">Mark</string>
     <string name="mark_done">Marked at %1$s</string>
     <string name="marks_n">Marks: %1$d</string>

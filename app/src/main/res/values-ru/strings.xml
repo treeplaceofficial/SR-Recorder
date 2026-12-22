@@ -78,9 +78,9 @@
     <string name="or_auto">Как держите телефон</string>
     <string name="or_portrait">Вертикально</string>
     <string name="or_landscape">Горизонтально</string>
-    <string name="engine">Записывающий движок</string>
-    <string name="engine_codec">Продвинутый движок (высокая частота кадров)</string>
-    <string name="engine_recorder">Стандартный движок (более стабильный)</string>
+    <string name="engine">Способ записи</string>
+    <string name="engine_codec">Полный (высокая частота кадров)</string>
+    <string name="engine_recorder">Простой (для капризных телефонов)</string>
     <string name="whole_screen">Только весь экран</string>
     <string name="whole_screen_hint">Не предлагать запись одного приложения</string>
     <string name="source">Источник звука</string>
@@ -153,10 +153,10 @@
     <string name="err_rename">Не удалось переименовать</string>
     <string name="err_folder">Эту папку нельзя использовать</string>
     <string name="err_trim">Не удалось обрезать: %1$s</string>
-    <string name="h_control">Настройки управления</string>
-    <string name="h_video">Настройки видео</string>
+    <string name="h_control">Управление записью</string>
+    <string name="h_video">Качество видео</string>
     <string name="h_files">Файлы</string>
-    <string name="h_audio">Настройки аудио</string>
+    <string name="h_audio">Звук</string>
     <string name="h_camera">Камера</string>
     <string name="h_overlay">Водяной знак</string>
     <string name="h_shots">Скриншот</string>
@@ -164,9 +164,9 @@
     <string name="h_between">Между записями</string>
     <string name="h_help">Помощь</string>
     <string name="current">Текущее время: %1$s</string>
-    <string name="engine_inner">Звук приложений пишет только продвинутый движок — для такой записи он включится сам</string>
-    <string name="magic">Магическая кнопка</string>
-    <string name="magic_sub">Настройки магической кнопки</string>
+    <string name="engine_inner">Звук приложений пишет только полный способ — для такой записи он включится сам</string>
+    <string name="magic">Плавающая кнопка</string>
+    <string name="magic_sub">Во время записи: вид, размер и жесты</string>
     <string name="magic_show">Показывать во время записи</string>
     <string name="magic_simple">Простая кнопка с жестами</string>
     <string name="magic_simple_sub">Нажатие — пауза, двойное — стоп, долгое — скриншот</string>
@@ -174,8 +174,8 @@
     <string name="magic_alpha">Прозрачность в покое</string>
     <string name="lock">Фиксировать положение</string>
     <string name="lock_sub">Нельзя случайно сдвинуть пальцем</string>
-    <string name="stop_options">Настройки остановки записи</string>
-    <string name="stop_options_sub">Выберите способ остановки записи</string>
+    <string name="stop_options">Чем завершать запись</string>
+    <string name="stop_options_sub">Уведомление, встряхивание и другие способы</string>
     <string name="stop_notif">Из уведомления</string>
     <string name="stop_notif_sub">Кнопка «Стоп» всегда есть в уведомлении записи</string>
     <string name="stop_screen_off">Остановить при выключении экрана</string>
@@ -239,7 +239,7 @@
     <string name="more">Ещё</string>
     <string name="info">Сведения</string>
     <string name="empty_videos_hint">Нажмите синюю кнопку, чтобы начать запись</string>
-    <string name="empty_shots_hint">Скриншот — кнопкой сверху или магической кнопкой во время записи</string>
+    <string name="empty_shots_hint">Скриншот — кнопкой сверху или плавающей кнопкой во время записи</string>
     <string name="mbps_s">%1$s Мбит/с</string>
     <string name="mbps_f">%1$s Мбит/с</string>
     <string name="free_for">Свободно %1$s · хватит примерно на %2$s</string>
@@ -449,7 +449,7 @@
     <string name="ev_resume">Продолжение после паузы</string>
     <string name="ev_part">Началась часть %1$s</string>
     <string name="ev_heat_down">Нагрев: битрейт снижен до %1$s Мбит/с</string>
-    <string name="ev_engine">Выбранный движок не запустился, включён другой: %1$s</string>
+    <string name="ev_engine">Выбранный способ записи не запустился, включён другой: %1$s</string>
     <string name="ev_compositor">Компоновщик картинки не запустился, водяной знак и формат кадра не применены: %1$s</string>
     <string name="ev_failure">Отказ: %1$s</string>
     <string name="ev_stop">Остановка: %1$s</string>
@@ -514,7 +514,7 @@
     <string name="st_write">файл перестал записываться</string>
     <string name="cfr_off">Запись идёт по игре: 60 при 60, 120 при 120. Меньше нагрев и файл</string>
     <string name="cfr_on">Каждый кадр на своём месте, удобно для монтажа. Больше нагрев</string>
-    <string name="cfr_engine">Работает только с продвинутым движком: для записи возьмётся он</string>
+    <string name="cfr_engine">Работает только с полным способом записи: для неё возьмётся он</string>
     <string name="fps_at">%1$d FPS — кодер: доступно при %2$s</string>
     <string name="rung_mark">Выбранное на этом телефоне не работает, записывается %1$s</string>
     <string name="fps_lowered">Экран показывает не больше %1$d Гц: запись пойдёт с %1$d FPS вместо %2$d</string>
@@ -612,7 +612,7 @@
     <string name="no_inner_track">В этой записи нет звука приложений: источник выбирается до записи, нужен Android 10 и новее</string>
     <string name="panel_close">Свернуть панель</string>
     <string name="h2_countdown">Успеете открыть нужное приложение, прежде чем запись начнётся</string>
-    <string name="h2_engine">Продвинутый умеет всё; простой берите, только если с первым запись не идёт</string>
+    <string name="h2_engine">Полный умеет всё; простой берите, только если с полным запись не идёт</string>
     <string name="h2_aspect">Как в телефоне или под TikTok и YouTube: лишнее обрежется или станет полями</string>
     <string name="h2_resolution">Больше — чётче, но файл тяжелее и телефон греется сильнее</string>
     <string name="h2_orientation">Авто поворачивает видео вместе с телефоном, остальное держит его в одном положении</string>
@@ -658,7 +658,7 @@
     <!-- 1.5.0: from the 1.2 line -->
     <string name="prof_save">Экономия места</string>
     <string name="prof_save_sub">720p, 30 FPS, оптимальный битрейт и лучший кодек — для долгих записей, файл растёт медленно</string>
-    <string name="hot_can_lower">Телефон сильно нагрелся. Чтобы запись не прервалась, можно включить «Снижать битрейт при нагреве» в настройках видео</string>
+    <string name="hot_can_lower">Телефон сильно нагрелся. Чтобы запись не прервалась, можно включить «Снижать битрейт при нагреве»: «Настройки», раздел «Качество видео»</string>
     <string name="mark">Отметка</string>
     <string name="mark_done">Отметка на %1$s</string>
     <string name="marks_n">Отметок: %1$d</string>

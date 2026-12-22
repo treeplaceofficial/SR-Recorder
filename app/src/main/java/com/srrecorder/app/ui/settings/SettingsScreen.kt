@@ -52,7 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AudioFile
-import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.BrandingWatermark
 import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.CameraFront
@@ -223,7 +223,7 @@ private fun Main(go: (Int) -> Unit) {
         sub = if (p.countdown == 0) ctx.getString(R.string.off) else ctx.getString(R.string.current, ctx.getString(R.string.seconds, p.countdown)), hint = stringResource(R.string.h2_countdown)) { i -> save { it.copy(countdown = COUNT[i]) } }
     ChoiceRow(Icons.Outlined.Memory, stringResource(R.string.engine), listOf(ctx.getString(R.string.engine_codec), ctx.getString(R.string.engine_recorder)), p.engine,
         sub = ctx.getString(if (p.engine == 0) R.string.engine_codec else R.string.engine_recorder) + if (p.engine == 1 && p.needsInner) "\n" + ctx.getString(R.string.engine_inner) else "", hint = stringResource(R.string.h2_engine)) { i -> own { it.copy(engine = i) } }
-    ItemRow(Icons.Outlined.AutoFixHigh, stringResource(R.string.magic), stringResource(R.string.magic_sub), onClick = { go(MAGIC) })
+    ItemRow(Icons.Outlined.RadioButtonChecked, stringResource(R.string.magic), stringResource(R.string.magic_sub), onClick = { go(MAGIC) })
     ItemRow(Icons.Outlined.StopCircle, stringResource(R.string.stop_options), stringResource(R.string.stop_options_sub), onClick = { go(STOPPING) })
     SwitchRow(Icons.Outlined.MobileOff, stringResource(R.string.pause_screen_off), stringResource(R.string.pause_screen_off_sub) + if (Build.VERSION.SDK_INT >= 35) "\n" + stringResource(R.string.lock_note) else "", p.screenOff == 1) { v -> save { it.copy(screenOff = if (v) 1 else 0) } }
     SwitchRow(Icons.Outlined.TouchApp, stringResource(R.string.quick_btn), stringResource(if (over) R.string.quick_hint else R.string.no_overlays_sub), p.quickBubble && over, enabled = over) { v ->
