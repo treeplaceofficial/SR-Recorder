@@ -285,15 +285,22 @@ private fun Strip(p: Prefs, resumed: Int, onSettings: () -> Unit) {
         else -> stringResource(R.string.audio_none)
     }
     val mb = String.format(java.util.Locale.US, "%.0f", plan.videoBps / 1e6).let { if (it == "0") "<1" else it }
-    run {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onSettings).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val cardShape = RoundedCornerShape(com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius)
+    Surface(
+        onClick = onSettings,
+        shape = cardShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(com.srrecorder.app.ui.theme.ZenkaiTokens.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             com.srrecorder.app.ui.Viewfinder(plan.w, plan.h, 48.dp)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text("${plan.w}×${plan.h}, ${plan.fps} FPS", style = MaterialTheme.typography.titleMedium)
-                Text("${com.srrecorder.app.ui.codecName(plan.q.mime)}, ${stringResource(R.string.mbps_s, mb)}, " + sound.replaceFirstChar { it.lowercase() }, style = MaterialTheme.typography.bodyMedium)
+                Text("${plan.w}×${plan.h} · ${plan.fps} FPS", style = MaterialTheme.typography.titleMedium)
+                Text("${com.srrecorder.app.ui.codecName(plan.q.mime)} · ${stringResource(R.string.mbps_s, mb)} · " + sound.replaceFirstChar { it.lowercase() }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val left = if (plan.bytesPerSecond > 0) free / plan.bytesPerSecond else 0
-                Text(stringResource(R.string.free_for, fmtSize(ctx, free), fmtHours(ctx, left)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.free_for, fmtSize(ctx, free), fmtHours(ctx, left)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             }
         }
     }
@@ -308,10 +315,21 @@ private fun Live(s: RecState) {
     val blink = rememberInfiniteTransition(label = "blink")
     val a by blink.animateFloat(1f, 0.25f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
     val paused = s.phase == Phase.PAUSED
-    run {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)) {
+    val accentBorder = if (s.phase == Phase.RECORDING) RecRed.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val dotColor = when {
+        paused -> MaterialTheme.colorScheme.outline
+        s.finalizing || s.phase == Phase.RECOVERING || s.phase == Phase.STARTING -> MaterialTheme.colorScheme.primary
+        else -> RecRed
+    }
+    Surface(
+        shape = RoundedCornerShape(com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(com.srrecorder.app.ui.theme.ZenkaiTokens.Hairline, accentBorder),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).alpha(if (s.phase == Phase.RECORDING) a else 1f).clip(CircleShape).background(if (paused) MaterialTheme.colorScheme.outline else RecRed))
+                Box(Modifier.size(10.dp).alpha(if (s.phase == Phase.RECORDING) a else 1f).clip(CircleShape).background(dotColor))
                 Spacer(Modifier.width(10.dp))
                 val big = when (s.phase) {
                     Phase.RECORDING, Phase.PAUSED -> Rec.clock(s.elapsed(now))

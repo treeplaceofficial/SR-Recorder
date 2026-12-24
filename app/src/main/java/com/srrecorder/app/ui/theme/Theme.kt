@@ -16,50 +16,61 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.srrecorder.app.core.Prefs
 
-/** Blue marks what is chosen and what can be pressed, red only the recording; the rest is a cool neutral. */
-val Blue = Color(0xFF0A7CFF)
+import androidx.compose.ui.unit.dp
+
+/** Zenkai signature accent (electric indigo); crimson red is reserved strictly for active recording. */
+val Blue = Color(0xFF4F6EF7)
+
+/** Shared shape and border tokens for Zenkai cards and surfaces. */
+object ZenkaiTokens {
+    val CardRadius = 20.dp
+    val PillRadius = 24.dp
+    val Hairline = 1.dp
+}
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFF4C9DFF), onPrimary = Color(0xFF00234D),
-    primaryContainer = Color(0xFF0B3A73), onPrimaryContainer = Color(0xFFD6E6FF),
-    secondary = Color(0xFF8AB4F8), onSecondary = Color(0xFF00274F),
-    secondaryContainer = Color(0xFF273342), onSecondaryContainer = Color(0xFFD6E6FF),
-    tertiary = Color(0xFF8AB4F8),
-    background = Color(0xFF0F1115), onBackground = Color(0xFFEDEDED),
-    surface = Color(0xFF0F1115), onSurface = Color(0xFFEDEDED),
-    surfaceVariant = Color(0xFF2A3038), onSurfaceVariant = Color(0xFFA5ACB6),
-    surfaceContainerLowest = Color(0xFF0C0C0C), surfaceContainerLow = Color(0xFF15181D),
-    surfaceContainer = Color(0xFF1B1F25), surfaceContainerHigh = Color(0xFF22272E), surfaceContainerHighest = Color(0xFF2C323A),
-    outline = Color(0xFF6B6B6B), outlineVariant = Color(0xFF333333),
+    primary = Color(0xFF7C96FF), onPrimary = Color(0xFF0A1647),
+    primaryContainer = Color(0xFF1A2859), onPrimaryContainer = Color(0xFFDEE6FF),
+    secondary = Color(0xFF9AA8CC), onSecondary = Color(0xFF131D36),
+    secondaryContainer = Color(0xFF1E2433), onSecondaryContainer = Color(0xFFDCE3F5),
+    tertiary = Color(0xFF6DD5FA),
+    background = Color(0xFF0B0D12), onBackground = Color(0xFFF0F2F7),
+    surface = Color(0xFF0B0D12), onSurface = Color(0xFFF0F2F7),
+    surfaceVariant = Color(0xFF232834), onSurfaceVariant = Color(0xFF9BA3B4),
+    surfaceContainerLowest = Color(0xFF080A0E), surfaceContainerLow = Color(0xFF10131B),
+    surfaceContainer = Color(0xFF151923), surfaceContainerHigh = Color(0xFF1C212E), surfaceContainerHighest = Color(0xFF252B3B),
+    outline = Color(0xFF5A6275), outlineVariant = Color(0xFF262C3B),
     error = Color(0xFFFF6B60),
 )
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF0A62DB), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6E6FF), onPrimaryContainer = Color(0xFF001B3D),
-    secondary = Color(0xFF3A5F94), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE3ECFA), onSecondaryContainer = Color(0xFF0B2545),
-    background = Color(0xFFEFF2F6), onBackground = Color(0xFF1A1B1E),
-    surface = Color(0xFFEFF2F6), onSurface = Color(0xFF1A1B1E),
-    surfaceVariant = Color(0xFFE4E6EB), onSurfaceVariant = Color(0xFF565C66),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
-    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF0F1F4), surfaceContainerHighest = Color(0xFFE8E9ED),
-    outline = Color(0xFF8C8F96), outlineVariant = Color(0xFFE1E3E8),
+    primary = Color(0xFF3E5CE6), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE0E7FF), onPrimaryContainer = Color(0xFF0F1F66),
+    secondary = Color(0xFF475569), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8EDF6), onSecondaryContainer = Color(0xFF1E293B),
+    tertiary = Color(0xFF0284C7),
+    background = Color(0xFFF4F6FA), onBackground = Color(0xFF111520),
+    surface = Color(0xFFF4F6FA), onSurface = Color(0xFF111520),
+    surfaceVariant = Color(0xFFE5E9F2), onSurfaceVariant = Color(0xFF525B6D),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFBFD),
+    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF0F3F8), surfaceContainerHighest = Color(0xFFE6EAF2),
+    outline = Color(0xFF8A94A6), outlineVariant = Color(0xFFDDE2EC),
     error = Color(0xFFD93025),
 )
 
 private fun ColorScheme.black() = copy(
     background = Color.Black, surface = Color.Black,
-    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A),
-    surfaceContainer = Color(0xFF111111), surfaceContainerHigh = Color(0xFF181818), surfaceContainerHighest = Color(0xFF202020),
-    outlineVariant = Color(0xFF242424),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF08090C),
+    surfaceContainer = Color(0xFF101216), surfaceContainerHigh = Color(0xFF171A20), surfaceContainerHighest = Color(0xFF20242C),
+    outlineVariant = Color(0xFF232730),
 )
 
 private val Type = Typography().let { t ->
     t.copy(
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Medium, fontSize = 22.sp),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.Medium),
+        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.25).sp),
+        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 21.sp, letterSpacing = (-0.15).sp),
+        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
         labelLarge = t.labelLarge.copy(fontWeight = FontWeight.Medium),
     )
 }
