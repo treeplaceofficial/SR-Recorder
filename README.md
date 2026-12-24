@@ -111,6 +111,11 @@ Kotlin и Jetpack Compose. Нужны JDK 17 или новее и Android SDK 37
 
 Свой ключ подписи задаётся в файле `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Этот файл и сам ключ в репозиторий не добавляются.
 
+Проверки на GitHub:
+
+- `.github/workflows/ci.yml` — на каждый Pull Request: тесты, lint, обе сборки, `scripts/verify_apk.sh` (пакет, версии, разрешения без сети, экспортируемые компоненты, ABI) и `scripts/check_secrets.sh` (ключи и токены не попали в репозиторий). Старые замечания lint записаны в `app/lint-baseline.xml`, новые ошибки останавливают сборку.
+- `.github/workflows/release.yml` — по тегу `vX.Y.Z`: проверка версии, подписанная сборка, проверка подписи и сертификата, черновик выпуска с APK и `.sha256`. Ключ берётся из секретов репозитория `SR_KEYSTORE_BASE64`, `SR_KEYSTORE_PASSWORD`, `SR_KEY_ALIAS`, `SR_KEY_PASSWORD`.
+
 Код лежит в `app/src/main/java/com/srrecorder/app`:
 
 | Папка | Что внутри |
