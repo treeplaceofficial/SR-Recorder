@@ -266,12 +266,17 @@ class CodecEngine(
         v.open()
     }
 
-    /** The storage was too slow and the bitrate went down to this. */
+    /** The storage was too slow and the bitrate went down to this (or stayed unchanged if auto-adaptation is off). */
     var onOverflow: ((Int) -> Unit)? = null
+    val droppedVideoSamples: Long get() = mux.m.droppedVideoSamples
+    val nonMonotonicPts: Long get() = mux.m.nonMonotonicPts
 
     private fun guard(m: Mux) {
         m.onBroken = { e -> if (!stopping) onBroken?.invoke(e) }
-        m.onOverflow = { setBitrate((bitrate * 0.8).toInt()); onOverflow?.invoke(bitrate) }
+        m.onOverflow = {
+            if (prefs.heatSave) setBitrate((bitrate * 0.8).toInt())
+            onOverflow?.invoke(bitrate)
+        }
     }
 
     override fun start() {

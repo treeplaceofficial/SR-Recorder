@@ -95,4 +95,16 @@ class LadderTest {
         assertFalse(r.allow(3000))
         assertTrue(r.allow(40_000))
     }
+
+    @Test fun safeRungsBlocksSilentDowngradesWhenDisallowed() {
+        val coders = listOf(Fake("hevc", HEVC), Fake("avc", AVC), Fake("c2.android.avc.encoder", AVC, hardware = false))
+        val restricted = Ladder.safeRungs(want(fps = 60), coders, allowQualityDowngrade = false)
+        assertEquals(1, restricted.size)
+        assertEquals("hevc", restricted.first().codec)
+        assertEquals(60, restricted.first().fps)
+        assertTrue(Ladder.isQualityDowngrade(restricted.first(), restricted.first().copy(fps = 30)))
+        assertTrue(Ladder.isQualityDowngrade(restricted.first(), restricted.first().copy(w = 720)))
+        assertTrue(Ladder.isQualityDowngrade(restricted.first(), restricted.first().copy(codec = "c2.android.avc.encoder")))
+        assertFalse(Ladder.isQualityDowngrade(restricted.first(), restricted.first().copy(profile = 0)))
+    }
 }

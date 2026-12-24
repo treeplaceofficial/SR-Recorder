@@ -224,6 +224,7 @@ private class FragmentedSink(private val fd: FileDescriptor) : Sink {
     private val m = androidx.media3.muxer.FragmentedMp4Muxer.Builder(out).setFragmentDurationMs(2000).setSampleCopyingEnabled(true).build()
     private var tracks = 0
     private val audio = HashSet<Int>()
+    private var lastFlush = 0L
     private var lastSync = 0L
 
     override fun add(format: MediaFormat): Int {
@@ -240,16 +241,17 @@ private class FragmentedSink(private val fd: FileDescriptor) : Sink {
 
     override fun start() {}
 
+    /** Runs exclusively on the dedicated mux-writer thread, never on MediaCodec's callback thread. */
     override fun write(id: Int, buf: ByteBuffer, info: MediaCodec.BufferInfo) {
         var flags = 0
         // Every sound sample stands on its own.
         if (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 || id in audio) flags = flags or androidx.media3.common.C.BUFFER_FLAG_KEY_FRAME
         out.sample(id, info.presentationTimeUs)
         m.writeSampleData(id, buf, androidx.media3.muxer.BufferInfo(info.presentationTimeUs, info.size, flags))
-        out.flush()
-        // What is written reaches the storage itself, not only the system's cache.
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastSync > 2500) { lastSync = now; runCatching { fd.sync() } }
+        if (now - lastFlush >= 250) { lastFlush = now; out.flush() }
+        // What is written reaches the storage itself, not only the system's cache.
+        if (now - lastSync >= 2500) { lastSync = now; out.flush(); runCatching { fd.sync() } }
     }
 
     override fun stop() { m.close(); runCatching { out.flush(); fd.sync() } }
@@ -257,18 +259,24 @@ private class FragmentedSink(private val fd: FileDescriptor) : Sink {
 }
 
 class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: Boolean = true) {
-    companion object { const val VIDEO = 0; const val AUDIO = 1; const val AUDIO2 = 2
-        private const val EARLY_MAX = 48L shl 20 }
+    companion object {
+        const val VIDEO = 0
+        const val AUDIO = 1
+        const val AUDIO2 = 2
+        private const val EARLY_MAX = 48L shl 20
+        private const val WRITER_JOIN_MS = 15_000L
+    }
 
+    private val stateLock = Any()
     private var muxer: Sink = if (fragmented) runCatching<Sink> { FragmentedSink(fd) }.getOrElse { ClassicSink(fd) } else ClassicSink(fd)
     private var expected = tracks
     private val ids = IntArray(3) { -1 }
     private val formats = arrayOfNulls<MediaFormat>(3)
-    private val last = LongArray(3) { -1 }
+    private val ptsTracks = Array(3) { PtsTrack() }
     private var started = false
     private var stopped = false
     private var zero = -1L
-    private val early = ArrayList<Triple<Int, ByteBuffer, MediaCodec.BufferInfo>>()
+    private val early = ArrayList<SampleQueue.Item>()
     private var earlyVideo = 0
     /** Bytes waiting for the file to open; more than this never stays in memory. */
     private var earlyBytes = 0L
@@ -276,16 +284,21 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
     private var failures = 0
     private var goodAt = 0L
     /** Told once when the file cannot be written any more (no room, the card is gone). */
-    var onBroken: ((Throwable) -> Unit)? = null
-    /** Told when the queue before the file overflowed. */
-    var onOverflow: (() -> Unit)? = null
+    @Volatile var onBroken: ((Throwable) -> Unit)? = null
+    /** Told when the bounded write queue overflowed (rate-limited). */
+    @Volatile var onOverflow: (() -> Unit)? = null
     @Volatile var videoSamples = 0
         private set
     @Volatile var bytes = 0L
         private set
 
-    @Synchronized
-    fun add(kind: Int, format: MediaFormat) {
+    private val sampleQueue = SampleQueue(onOverflow = { onOverflow?.invoke() })
+    private var writerThread: Thread? = null
+
+    val droppedVideoSamples: Long get() = sampleQueue.droppedVideoSamples
+    val nonMonotonicPts: Long get() = ptsTracks[0].nonMonotonicCount + ptsTracks[1].nonMonotonicCount + ptsTracks[2].nonMonotonicCount
+
+    fun add(kind: Int, format: MediaFormat) = synchronized(stateLock) {
         if (stopped || ids[kind] >= 0) return
         formats[kind] = format
         ids[kind] = try {
@@ -299,83 +312,106 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
                 muxer.add(format)
             } else throw e
         }
-        maybeStart()
+        maybeStartLocked()
     }
 
     /** A track that will not come (the sound failed before it began). */
-    @Synchronized
-    fun abandon(kind: Int) {
+    fun abandon(kind: Int) = synchronized(stateLock) {
         if (stopped || started || ids[kind] >= 0) return
         expected--
-        maybeStart()
+        maybeStartLocked()
     }
 
     /** The next file of the same recording, already knowing every format. */
-    @Synchronized
-    fun successor(fd: FileDescriptor): Mux {
+    fun successor(fd: FileDescriptor): Mux = synchronized(stateLock) {
         val n = Mux(fd, ids.count { it >= 0 }, fragmented)
         n.onBroken = onBroken; n.onOverflow = onOverflow
         for (k in 0..2) formats[k]?.let { if (ids[k] >= 0) n.add(k, it) }
-        return n
+        n
     }
 
     /** The next file when its picture comes from another encoder: only the sound's formats are known. */
-    @Synchronized
-    fun soundSuccessor(fd: FileDescriptor, fragmented: Boolean): Mux {
+    fun soundSuccessor(fd: FileDescriptor, fragmented: Boolean): Mux = synchronized(stateLock) {
         val n = Mux(fd, 1 + (1..2).count { ids[it] >= 0 }, fragmented)
         n.onBroken = onBroken; n.onOverflow = onOverflow
         for (k in 1..2) formats[k]?.let { if (ids[k] >= 0) n.add(k, it) }
-        return n
+        n
     }
 
-    private fun maybeStart() {
+    private fun maybeStartLocked() {
         if (started || ids.count { it >= 0 } < expected || expected <= 0) return
         muxer.start()
         started = true
-        for ((k, b, i) in early) put(k, b, i)
+        for (item in early) sampleQueue.offer(item)
         early.clear(); earlyBytes = 0
+        writerThread = Thread(::drainLoop, "mux-writer").apply { start() }
     }
 
-    @Synchronized
+    /**
+     * Non-blocking sample enqueue for MediaCodec / AudioCapture callbacks.
+     * Copies encoded bytes and hands them to the dedicated mux-writer thread.
+     */
     fun write(kind: Int, buf: ByteBuffer, info: MediaCodec.BufferInfo) {
-        if (stopped || info.size <= 0) return
-        if (!started) {
-            // The sound never gave its format (a silent or blocked source): go on with the picture alone.
-            if (kind == VIDEO && ++earlyVideo > 150 && expected > 1) {
-                for (k in 1..2) if (ids[k] < 0) abandon(k)
-                if (started) { put(kind, buf, info); return }
+        if (info.size <= 0) return
+        val data = ByteArray(info.size)
+        buf.position(info.offset)
+        buf.limit(info.offset + info.size)
+        buf.get(data)
+        val item = SampleQueue.Item(
+            kind = kind,
+            data = data,
+            ptsUs = info.presentationTimeUs,
+            flags = info.flags,
+            isVideo = kind == VIDEO,
+            isKeyFrame = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0,
+        )
+        var enqueueNow = false
+        var earlyOverflow = false
+        synchronized(stateLock) {
+            if (stopped) return
+            if (!started) {
+                // The sound never gave its format (a silent or blocked source): go on with the picture alone.
+                if (kind == VIDEO && ++earlyVideo > 150 && expected > 1) {
+                    for (k in 1..2) if (ids[k] < 0) abandon(k)
+                    if (started) { enqueueNow = true; return@synchronized }
+                }
+                earlyBytes += data.size
+                if (earlyBytes > EARLY_MAX) {
+                    while (earlyBytes > EARLY_MAX / 2 && early.isNotEmpty()) earlyBytes -= early.removeAt(0).data.size
+                    earlyOverflow = true
+                }
+                early += item
+                return@synchronized
             }
-            earlyBytes += info.size
-            if (earlyBytes > EARLY_MAX) {
-                while (earlyBytes > EARLY_MAX / 2 && early.isNotEmpty()) earlyBytes -= early.removeAt(0).second.capacity()
-                onOverflow?.invoke()
-            }
-            val copy = ByteBuffer.allocateDirect(info.size)
-            buf.position(info.offset); buf.limit(info.offset + info.size)
-            copy.put(buf); copy.flip()
-            val i = MediaCodec.BufferInfo().apply { set(0, info.size, info.presentationTimeUs, info.flags) }
-            early += Triple(kind, copy, i)
-            return
+            enqueueNow = true
         }
-        put(kind, buf, info)
+        if (earlyOverflow) onOverflow?.invoke()
+        if (enqueueNow) sampleQueue.offer(item)
     }
 
-    private fun put(kind: Int, buf: ByteBuffer, info: MediaCodec.BufferInfo) {
-        val id = ids[kind]
+    private fun drainLoop() {
+        while (true) {
+            val item = sampleQueue.take() ?: break
+            putOnWriter(item)
+        }
+    }
+
+    private fun putOnWriter(item: SampleQueue.Item) {
+        val kind = item.kind
+        val id = synchronized(stateLock) { ids[kind] }
         if (id < 0) return
         if (zero < 0) {
             // The file begins with a whole picture; sound before it belongs to the file before.
-            if (kind != VIDEO || info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME == 0) return
-            zero = info.presentationTimeUs
+            if (kind != VIDEO || !item.isKeyFrame) return
+            zero = item.ptsUs
         }
-        val t = info.presentationTimeUs - zero
+        val t = item.ptsUs - zero
         if (t < 0) return
-        val pts = if (t <= last[kind]) last[kind] + 1 else t
-        last[kind] = pts
-        val i = MediaCodec.BufferInfo().apply { set(info.offset, info.size, pts, info.flags) }
-        buf.position(info.offset); buf.limit(info.offset + info.size)
+        val pts = ptsTracks[kind].normalize(t)
+        val i = MediaCodec.BufferInfo().apply { set(0, item.data.size, pts, item.flags) }
+        val bb = ByteBuffer.wrap(item.data)
         try {
-            muxer.write(id, buf, i)
+            muxer.write(id, bb, i)
         } catch (e: Exception) {
             if (failures++ == 0) Log.e("Mux", "write", e)
             val now = System.nanoTime()
@@ -386,23 +422,39 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
         }
         failures = 0
         goodAt = System.nanoTime()
-        bytes += info.size
+        bytes += item.data.size
         if (kind == VIDEO) videoSamples++
     }
 
-    /** True when the file is a complete MP4. */
-    @Synchronized
+    /** Drains all queued samples on the writer thread and finalizes the container. True when complete. */
     fun stop(): Boolean {
-        if (stopped) return false
-        stopped = true
+        val wt: Thread?
+        val wasStarted: Boolean
+        synchronized(stateLock) {
+            if (stopped) return false
+            stopped = true
+            wt = writerThread
+            wasStarted = started
+            early.clear()
+            earlyBytes = 0
+        }
+        sampleQueue.close()
+        if (wt != null && wt !== Thread.currentThread()) {
+            runCatching { wt.join(WRITER_JOIN_MS) }
+        }
         val ok = try {
-            if (started && videoSamples > 0) {
+            if (wasStarted && videoSamples > 0) {
                 // The last picture stays on the screen until the sound ends.
-                val end = maxOf(last[VIDEO] + 1000, last[AUDIO], last[AUDIO2])
-                if (muxer is ClassicSink) runCatching { muxer.write(ids[VIDEO], ByteBuffer.allocateDirect(0), MediaCodec.BufferInfo().apply { set(0, 0, end, MediaCodec.BUFFER_FLAG_END_OF_STREAM) }) }
+                val lastVideo = ptsTracks[VIDEO].lastOutUs
+                val lastAudio = ptsTracks[AUDIO].lastOutUs
+                val lastAudio2 = ptsTracks[AUDIO2].lastOutUs
+                val end = maxOf(lastVideo + 1000, lastAudio, lastAudio2)
+                if (muxer is ClassicSink) runCatching {
+                    muxer.write(ids[VIDEO], ByteBuffer.allocateDirect(0), MediaCodec.BufferInfo().apply { set(0, 0, end, MediaCodec.BUFFER_FLAG_END_OF_STREAM) })
+                }
                 muxer.stop()
                 // The fragmented file is told its length, so galleries show it.
-                if (muxer is FragmentedSink) Mp4Duration.patch(fd, last.max() + 33_000)
+                if (muxer is FragmentedSink) Mp4Duration.patch(fd, maxOf(lastVideo, lastAudio, lastAudio2) + 33_000)
                 true
             } else false
         } catch (e: Exception) {
