@@ -80,11 +80,35 @@ class PauseClock {
 
 /** Sums the microphone and the inner sound, without wrapping around on loud parts. */
 object Mix {
+    private const val KNEE = 28_000f
+    private const val HEADROOM = 32_767f - KNEE
+
     fun into(dst: ShortArray, src: ShortArray, n: Int, dstGain: Float) {
         for (i in 0 until n) {
             val v = dst[i] * dstGain + src[i]
             dst[i] = v.coerceIn(-32768f, 32767f).toInt().toShort()
         }
+    }
+
+    /**
+     * Mixes [src] into [dst] with soft-knee limiting above ±28000 (~-1.36 dBFS).
+     * Signals within ±28000 pass through linearly with zero distortion; loud peaks smoothly saturate
+     * toward ±32767 instead of hard-clipping.
+     */
+    fun softInto(dst: ShortArray, src: ShortArray, n: Int, dstGain: Float = 1f) {
+        for (i in 0 until n) {
+            val v = dst[i] * dstGain + src[i]
+            val out = softLimit(v)
+            dst[i] = out.coerceIn(-32768f, 32767f).toInt().toShort()
+        }
+    }
+
+    internal fun softLimit(v: Float): Float {
+        val a = kotlin.math.abs(v)
+        if (a <= KNEE) return v
+        val over = (a - KNEE) / HEADROOM
+        val limited = KNEE + HEADROOM * (over / (1f + over))
+        return if (v < 0f) -limited else limited
     }
 
     fun gain(dst: ShortArray, n: Int, g: Float) {
