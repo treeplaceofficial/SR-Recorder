@@ -48,9 +48,10 @@ data class Item(
  * or a folder the person picked (Storage Access Framework). Android 8–9 write files directly.
  */
 object Storage {
-    const val FOLDER = "SR Recorder"
-    /** The folder of the app's earlier name: its recordings are still listed. */
-    const val OLD_FOLDER = "Recora"
+    const val FOLDER = "Zenkai"
+    /** Folders of earlier app names: their recordings are still listed. */
+    const val OLD_FOLDER = "SR Recorder"
+    const val LEGACY_FOLDER = "Recora"
     const val VIDEO = "video/mp4"
 
     /** A file being written. [commit] makes it visible, [discard] takes it away. */
@@ -610,12 +611,14 @@ object Storage {
             MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT,
         )
         if (video) proj += MediaStore.Video.VideoColumns.DURATION
-        // Recordings made under the app's earlier name are shown too.
+        // Recordings made under the app's earlier names are shown too.
         val (sel, args) = if (Build.VERSION.SDK_INT >= 29) {
-            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?" to arrayOf("%/$FOLDER/%", "%/$OLD_FOLDER/%")
+            val col = MediaStore.MediaColumns.RELATIVE_PATH
+            "$col LIKE ? OR $col LIKE ? OR $col LIKE ?" to arrayOf("%/$FOLDER/%", "%/$OLD_FOLDER/%", "%/$LEGACY_FOLDER/%")
         } else {
             @Suppress("DEPRECATION")
-            "${MediaStore.MediaColumns.DATA} LIKE ? OR ${MediaStore.MediaColumns.DATA} LIKE ?" to arrayOf("%/$FOLDER/%", "%/$OLD_FOLDER/%")
+            val col = MediaStore.MediaColumns.DATA
+            "$col LIKE ? OR $col LIKE ? OR $col LIKE ?" to arrayOf("%/$FOLDER/%", "%/$OLD_FOLDER/%", "%/$LEGACY_FOLDER/%")
         }
         val list = ArrayList<Item>()
         val cursor = ctx.contentResolver.query(coll, proj.toTypedArray(), sel, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")

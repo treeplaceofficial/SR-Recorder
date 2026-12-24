@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <external-files-path name="movies" path="Movies/SR Recorder/"/>
-    <external-files-path name="pictures" path="Pictures/SR Recorder/"/>
-    <external-path name="shared" path="Movies/SR Recorder/"/>
-    <external-path name="shared_pictures" path="Pictures/SR Recorder/"/>
+    <external-files-path name="movies" path="Movies/Zenkai/"/>
+    <external-files-path name="pictures" path="Pictures/Zenkai/"/>
+    <external-path name="shared" path="Movies/Zenkai/"/>
+    <external-path name="shared_pictures" path="Pictures/Zenkai/"/>
+    <external-files-path name="legacy_movies" path="Movies/SR Recorder/"/>
+    <external-files-path name="legacy_pictures" path="Pictures/SR Recorder/"/>
+    <external-path name="legacy_shared" path="Movies/SR Recorder/"/>
+    <external-path name="legacy_shared_pictures" path="Pictures/SR Recorder/"/>
     <cache-path name="share" path="share/"/>
 </paths>

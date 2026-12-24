@@ -32,7 +32,7 @@ object AppIcon {
 
     fun choice(id: Int) = choices.first { it.id == normalize(id) }
 
-    private fun cn(ctx: Context, alias: String) = ComponentName(ctx, ctx.packageName + "." + alias)
+    private fun cn(ctx: Context, alias: String) = ComponentName(ctx, "com.srrecorder.app.$alias")
 
     fun set(ctx: Context, id: Int): Boolean = runCatching {
         val pm = ctx.packageManager

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">SR Recorder</string>
+    <string name="app_name" translatable="false">Zenkai</string>
     <string name="tab_settings">Settings</string>
     <string name="ch_rec">Recording</string>
     <string name="ch_done">Saved files</string>
@@ -36,7 +36,7 @@
     <string name="n_preparing">Getting ready…</string>
     <string name="n_countdown">Recording starts in %1$d</string>
     <string name="n_recording">Recording…</string>
-    <string name="n_recording_text">Tap to open SR Recorder</string>
+    <string name="n_recording_text">Tap to open Zenkai</string>
     <string name="n_paused">Paused</string>
     <string name="n_paused_text">Recorded %1$s, tap Resume to go on</string>
     <string name="n_saved">Video saved</string>
@@ -113,7 +113,7 @@
     <string name="shot_format">Format</string>
     <string name="shot_quality">Quality</string>
     <string name="folder">Save location</string>
-    <string name="folder_default">Movies/SR Recorder and Pictures/SR Recorder</string>
+    <string name="folder_default">Movies/Zenkai and Pictures/Zenkai</string>
     <string name="folder_reset">Use the standard folders</string>
     <string name="name_format">File name format</string>
     <string name="theme_system">As the system</string>
@@ -133,12 +133,12 @@
     <string name="last_error_hint">Tap to see and send it</string>
     <string name="reset">Reset settings</string>
     <string name="reset_text">All settings return to the standard ones. Recordings stay.</string>
-    <string name="crash_title">SR Recorder closed with an error</string>
+    <string name="crash_title">Zenkai closed with an error</string>
     <string name="crash_text">The error report has no files or pictures in it. Send it to whoever helps you with the app?</string>
     <string name="crash_send">Send</string>
 
     <string name="need_overlay">Allow “Display over other apps” in the settings</string>
-    <string name="need_camera">Allow the camera in SR Recorder settings</string>
+    <string name="need_camera">Allow the camera in Zenkai settings</string>
     <string name="note_no_inner">App sound is unavailable: recording without it</string>
     <string name="note_no_mic">The microphone is busy or unavailable: recording without it</string>
     <string name="note_no_audio_perm">No microphone permission: recording without sound</string>
@@ -273,13 +273,13 @@
     <string name="join_mismatch">These videos differ in size or codec — they cannot be joined without re-encoding</string>
     <string name="err_join">Could not join: %1$s</string>
     <string name="support">Support</string>
-    <string name="app_title">SR Recorder — screen recorder</string>
+    <string name="app_title">Zenkai — screen recorder</string>
     <string name="version_n">Version %1$s</string>
     <string name="share_app">Share this app</string>
     <string name="err_share_app">Could not prepare the file</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_sub">Free, no ads, analytics or internet</string>
-    <string name="privacy_text">SR Recorder is completely free: no ads, purchases or subscriptions. It collects no analytics and never goes online — the app has no internet permission. Recordings and screenshots stay on the phone. The microphone and camera work only while recording, when you turned them on, and a notification always shows it. SR Recorder does not get around protected videos or apps that forbid recording — they show black.</string>
+    <string name="privacy_text">Zenkai is completely free: no ads, purchases or subscriptions. It collects no analytics and never goes online — the app has no internet permission. Recordings and screenshots stay on the phone. The microphone and camera work only while recording, when you turned them on, and a notification always shows it. Zenkai does not get around protected videos or apps that forbid recording — they show black.</string>
     <string name="no_errors">No errors so far</string>
     <string name="reset_sub">Recordings stay</string>
     <string name="fps_screen">%1$d FPS — the screen shows at most %2$d Hz, there would be no more new frames</string>
@@ -392,7 +392,7 @@
     <string name="i_reading">Reading the file…</string>
     <string name="per_min">%1$s/min</string>
     <string name="res_up_header">Above the screen: the picture is enlarged</string>
-    <string name="features">What SR Recorder can do</string>
+    <string name="features">What Zenkai can do</string>
     <string name="features_sub">Everything in short</string>
     <string name="features_text">Screen recording\n• Quality at the phone’s limit: screen resolution, the highest frame rate, the encoder’s whole bitrate, H.265, H.264 or AV1 when the phone has it\n• A half-minute phone check: a table of the quality each encoder really holds\n• If an encoder refuses, the recording takes a simpler quality by itself and goes on in a new part\n• Turning, folding and changing the resolution do not break the recording\n• Resolutions from 240p to 4K, picture formats 9:16, 16:9, 1:1, 4:3, 21:9 and more, your own size\n• Bitrate up to the encoder’s limit or your own, VBR, CBR and CQ modes, constant frame rate for editing\n• Crash protection: if the phone switches off, the recording is kept almost whole, and the finished video is an ordinary MP4 that opens everywhere\n• When very hot, lowers the bitrate instead of breaking the recording; can be switched off\n\nSound\n• App sound, the microphone or both: in one track or two, each with its own volume, microphone noise suppression\n• AAC-LC or HE-AAC, up to 48 kHz and 320 kbit/s\n• Choice of microphone: built-in, wired or USB\n\nWhile recording\n• Time, FPS or file size in the island and by the clock\n• Pause, stop and screenshot from the notification, a tile or by shaking\n• A panel over other apps: the microphone and app sound can be switched off and on while recording\n• A button over other apps, the camera on screen, a countdown before the start\n• Drawing: pen, line, arrow, rectangle, oval, undo and redo\n• Marks of moments, with the button on the panel or a screenshot; later jump to them or cut a clip around one\n• A logo and text go only into the video, not onto the screen\n\nAfter recording\n• Lossless trimming and joining\n• A GIF from a piece of up to 15 seconds\n• Search, order and favourites in the list of recordings\n• Full details: how even the frames are, bitrate, codec, colours, sound and what happened while recording\n• A report to sort out a failure: you see the text before sending, it has no names of files or apps\n• Diagnostics: the phone’s encoders, permissions and the last recordings\n• Screenshots in PNG, JPEG or WebP\n\nFor everyone\n• Phones and tablets, Android 8–17; battery and autostart hints for the phone’s firmware\n• Free: no ads, no internet, no data collection\n• Three app icons, one of them takes the wallpaper colours; light, dark and black themes</string>
     <string name="saving_title">Saving the video</string>
@@ -432,7 +432,7 @@
     <string name="rp_settings">RECORDING SETTINGS</string>
     <string name="rp_events">WHAT HAPPENED</string>
     <string name="rp_none">Unknown: the file was made by another app or its report is gone</string>
-    <string name="rp_made">Made with SR Recorder %1$s, Android %2$s</string>
+    <string name="rp_made">Made with Zenkai %1$s, Android %2$s</string>
     <string name="rp_encoder">Encoder</string>
     <string name="rp_screen">Screen</string>
     <string name="ev_start">Recording started</string>
@@ -632,7 +632,7 @@
     <string name="custom_size_sub">Your own width and height in pixels; fitted to the encoder</string>
     <string name="prefix_sub">A word at the start of the name, easier to find</string>
     <string name="folder_sub">Where to save. If the folder is gone, the usual one is used</string>
-    <string name="folder_reset_sub">Save to Movies/SR Recorder again</string>
+    <string name="folder_reset_sub">Save to Movies/Zenkai again</string>
     <string name="text_bold_sub">Bold text is easier to read on a busy picture</string>
     <string name="text_color_sub">The colour of the letters in the video</string>
     <string name="banner_text_sub">What to write over the video</string>
@@ -656,7 +656,7 @@
     <string name="mark_clip">Clip around the mark</string>
     <string name="tiles_add">Quick settings tiles</string>
     <string name="tiles_add_sub">Add «Screen recording» and «Screenshot» to quick settings</string>
-    <string name="tiles_manual">Open the quick settings, tap the pencil and drag the SR Recorder tiles in</string>
+    <string name="tiles_manual">Open the quick settings, tap the pencil and drag the Zenkai tiles in</string>
     <string name="tiles_done">Tiles in quick settings: %1$d of 2</string>
     <string name="per_hour">About %1$s per hour of recording</string>
     <string name="heat_save">Lower the bitrate when hot</string>
