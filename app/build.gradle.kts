@@ -51,6 +51,8 @@ android {
     packaging { resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "DebugProbesKt.bin", "kotlin-tooling-metadata.json") } }
     dependenciesInfo { includeInApk = false; includeInBundle = false }
     testOptions { unitTests.isReturnDefaultValues = true }
+    // Existing findings are frozen in lint-baseline.xml; any new lint error fails the build (and CI).
+    lint { baseline = file("lint-baseline.xml"); abortOnError = true; checkReleaseBuilds = true }
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

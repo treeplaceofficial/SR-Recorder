@@ -57,15 +57,19 @@ class AudioCapture(
         fun inputs(ctx: Context): List<Input> = runCatching {
             ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
                 .filter { it.type in PICKABLE }
-                .map { Input("${it.type}:${it.address}", it.type, it.address.orEmpty(), it.productName?.toString().orEmpty()) }
+                .map { Input("${it.type}:${addressOf(it)}", it.type, addressOf(it), it.productName?.toString().orEmpty()) }
                 .distinctBy { it.key }
         }.getOrDefault(emptyList())
+
+        /** The device address exists only from Android 9 (API 28); older phones get an empty one instead of a crash. */
+        private fun addressOf(d: android.media.AudioDeviceInfo): String =
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) d.address.orEmpty() else ""
 
         private fun device(ctx: Context, key: String): android.media.AudioDeviceInfo? {
             if (key.isEmpty()) return null
             return runCatching {
                 ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
-                    .firstOrNull { "${it.type}:${it.address}" == key }
+                    .firstOrNull { "${it.type}:${addressOf(it)}" == key }
             }.getOrNull()
         }
     }
