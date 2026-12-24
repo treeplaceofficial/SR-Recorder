@@ -45,4 +45,36 @@ class FrameStatsTest {
     }
 
     @Test fun oneFrameHasNoIntervals() = assertNull(FrameStats.of(longArrayOf(0)))
+
+    @Test fun percentilesAndP1FpsReflectStutterSpikes() {
+        // 100 intervals at 120 FPS (~8.33 ms), with 2 stutter spikes of 25 ms (~2 dropped frames each).
+        val pts = ArrayList<Long>(101)
+        var t = 0L
+        pts += t
+        for (i in 0 until 100) {
+            t += if (i == 50 || i == 90) 25_000L else 8_333L
+            pts += t
+        }
+        val r = FrameStats.of(pts.toLongArray())!!
+        assertEquals(8.333, r.p50Ms, 0.05)
+        assertEquals(8.333, r.p95Ms, 0.05)
+        assertEquals(25.0, r.p99Ms, 0.05)
+        assertEquals(40.0, r.p1Fps, 0.5)
+        assertTrue("Expected droppedEstimate >= 2, got ${r.droppedEstimate}", r.droppedEstimate >= 2)
+        assertEquals(0, r.stillPauses)
+    }
+
+    @Test fun staticScreenPauseDoesNotInflateDroppedCountAndActiveFpsStaysHonest() {
+        // 60 frames at 60 FPS, then a 2-second static screen pause, then 60 more frames at 60 FPS.
+        val pts = ArrayList<Long>(122)
+        var t = 0L
+        for (i in 0 until 60) { pts += t; t += 16_667L }
+        t += 2_000_000L // 2s still screen
+        for (i in 0 until 60) { pts += t; t += 16_667L }
+        val r = FrameStats.of(pts.toLongArray())!!
+        assertEquals(1, r.stillPauses)
+        assertEquals(0, r.droppedEstimate)
+        assertTrue("Overall avgFps drops due to pause", r.avgFps < 40.0)
+        assertEquals(60.0, r.activeAvgFps, 0.5)
+    }
 }

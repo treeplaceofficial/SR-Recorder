@@ -238,7 +238,7 @@
     <string name="free_for">Free %1$s · enough for about %2$s</string>
     <string name="hours_minutes">%1$d h %2$d min</string>
     <string name="parts">Parts saved: %1$d</string>
-    <string name="fps_real">%1$d of %2$d FPS</string>
+    <string name="fps_real">Rec FPS: %1$d / %2$d</string>
     <string name="fps_low">Fewer frames than chosen: the picture is still or the encoder cannot keep up</string>
     <string name="fps_cut">The encoder cannot hold %1$d FPS — recording at %2$d FPS</string>
     <string name="low_space">Low storage: the recording was stopped and saved</string>
@@ -417,6 +417,7 @@
     <string name="hz_f">%1$d Hz</string>
     <string name="i_gaps">Between frames</string>
     <string name="i_gaps_v">from %1$s to %2$s ms</string>
+    <string name="i_gaps_pct">p50 %1$s · p95 %2$s · p99 %3$s ms</string>
     <string name="i_even">Evenness</string>
     <string name="i_even_yes">The rate is steady</string>
     <string name="i_even_no">The rate varies</string>
