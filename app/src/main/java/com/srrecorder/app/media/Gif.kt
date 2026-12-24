@@ -25,7 +25,21 @@ object Gif {
     private val RL = 6; private val GL = 7; private val BL = 6
     private val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 
-    fun make(ctx: Context, p: Prefs, item: Item, fromMs: Long, toMs: Long, progress: (Float) -> Unit): Uri {
+    class NoSpace : Exception("not enough storage space")
+    class Cancelled : Exception("cancelled")
+    private const val MIN_FREE_BYTES = 50L * 1024 * 1024 // 50 MiB
+
+    fun make(
+        ctx: Context,
+        p: Prefs,
+        item: Item,
+        fromMs: Long,
+        toMs: Long,
+        cancelled: () -> Boolean = { false },
+        progress: (Float) -> Unit,
+    ): Uri {
+        val free = Storage.free()
+        if (free in 1 until MIN_FREE_BYTES) throw NoSpace()
         val end = minOf(toMs, fromMs + MAX_MS)
         val r = MediaMetadataRetriever()
         try {
@@ -49,6 +63,7 @@ object Gif {
                     val pixels = IntArray(gw * gh)
                     val idx = ByteArray(gw * gh)
                     for (i in 0 until count) {
+                        if (cancelled()) throw Cancelled()
                         val t = (fromMs + i * step) * 1000
                         val frame = runCatching {
                             if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST, gw, gh)

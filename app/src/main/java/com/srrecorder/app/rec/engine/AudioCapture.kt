@@ -272,7 +272,7 @@ class AudioCapture(
                     main.at.take(out, block, a)
                     if (sources.size > 1) {
                         sources[1].at.take(out, block, b)
-                        if (e2 == null) Mix.into(a, b, a.size, 1f)
+                        if (e2 == null) Mix.softInto(a, b, a.size, 1f)
                     }
                     val pts = micros(out)
                     feed(e, a, a.size, pts)
@@ -419,9 +419,17 @@ class AudioCapture(
     }
 
     private var watcher: Any? = null
+    private var routingWatcher: android.media.AudioRouting.OnRoutingChangedListener? = null
+    private var lastRouteId = -1
 
-    /** Android tells here when another app or a call takes the microphone, and when it comes back. */
+    /** Android tells here when another app or a call takes the microphone, and when the input route changes. */
     private fun watch(r: AudioRecord) {
+        val route = android.media.AudioRouting.OnRoutingChangedListener { routing ->
+            val id = runCatching { routing.routedDevice?.id ?: -1 }.getOrDefault(-1)
+            if (id != -1 && lastRouteId != -1 && id != lastRouteId) onEvent?.invoke("mic_route")
+            if (id != -1) lastRouteId = id
+        }
+        runCatching { r.addOnRoutingChangedListener(route, null); routingWatcher = route }.onFailure { Log.w(TAG, "route", it) }
         if (Build.VERSION.SDK_INT < 29) return
         val w = object : android.media.AudioManager.AudioRecordingCallback() {
             override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>) {
@@ -432,6 +440,9 @@ class AudioCapture(
     }
 
     private fun unwatch(r: AudioRecord) {
+        routingWatcher?.let { rw -> runCatching { r.removeOnRoutingChangedListener(rw) } }
+        routingWatcher = null
+        lastRouteId = -1
         if (Build.VERSION.SDK_INT < 29) return
         (watcher as? android.media.AudioManager.AudioRecordingCallback)?.let { w -> runCatching { r.unregisterAudioRecordingCallback(w) } }
         watcher = null
