@@ -70,9 +70,9 @@ jobs:
           java-version: '21'
 
       - uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK 37
-        run: sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: false
 
       - uses: gradle/actions/setup-gradle@v4
         with:
