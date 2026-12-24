@@ -386,11 +386,11 @@ class CaptureService : LifecycleService() {
         // MediaRecorder cannot take the phone's own sound nor keep the strict grid: the advanced engine does both.
         val useRecorder = p.engine == 1 && !p.needsInner && !p.cfr
         strict = p.cfr
-        val sig = Quality.rungSig(pl, p)
-        val from = if (p.rungSig == sig) p.rungAt.coerceIn(0, rungs.lastIndex) else 0
+        // Always start from the user's chosen rung 0: a transient encoder failure in an earlier session
+        // must never silently downgrade future recordings.
         var started: Engine? = null
         if (useRecorder) started = open(rungs[0], recorder = true)
-        if (started == null) for (i in from..rungs.lastIndex) {
+        if (started == null) for (i in 0..rungs.lastIndex) {
             if (stopping) return
             rung = i
             started = open(rungs[i], recorder = false)
@@ -422,10 +422,13 @@ class CaptureService : LifecycleService() {
             val was = rungs[0]
             val now = "${Quality.label(pick.w, pick.h)} ${pick.fps}"
             val before = "${Quality.label(was.w, was.h)} ${was.fps}"
+            if (Ladder.isQualityDowngrade(was, pick)) lowered = true
             log.event("rung", rung, "$now ${com.srrecorder.app.ui.codecName(pick.mime)}")
             toast(getString(if (was.w == pick.w && was.fps == pick.fps) R.string.rung_plain else R.string.rung_text, now, before))
-            if (rung != from || p.rungSig != sig) { val at = rung; App.app.scope.launch { App.app.settings.update { it.copy(rungSig = sig, rungAt = at, rungText = now) } } }
-        } else if (p.fps > 0 && pick.fps < minOf(p.fps, hz)) toast(getString(R.string.fps_cut, p.fps, pick.fps))
+        } else {
+            if (p.rungAt != 0) App.app.scope.launch { App.app.settings.update { it.copy(rungSig = "", rungAt = 0, rungText = "") } }
+            if (p.fps > 0 && pick.fps < minOf(p.fps, hz)) toast(getString(R.string.fps_cut, p.fps, pick.fps))
+        }
         if (note != 0) toast(getString(when (note) {
             AudioCapture.NOTE_NO_INNER -> R.string.note_no_inner
             AudioCapture.NOTE_NO_MIC -> R.string.note_no_mic
@@ -1115,6 +1118,8 @@ class CaptureService : LifecycleService() {
         val r = e.meter.summary(Rec.state.value.elapsed() * 1000)
         log.event("rates", "%.1f".format(java.util.Locale.US, r.avg), r.min, r.usual, r.near30, r.near60, r.near90, r.near120, r.above)
         if (strict) log.event("repeats", "%.1f".format(java.util.Locale.US, r.repeats), comp?.missed ?: 0)
+        if (e.droppedVideoSamples > 0) log.event("queue_drop", e.droppedVideoSamples.toInt())
+        if (e.nonMonotonicPts > 0) log.event("pts_fix", e.nonMonotonicPts.toInt())
     }
 
     /** The recording's short report for «Диагностика»: kept on the phone only. */

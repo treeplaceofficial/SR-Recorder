@@ -99,6 +99,26 @@ object Ladder {
         return out
     }
 
+    /** True when the codec name identifies a software encoder rather than hardware acceleration. */
+    fun isSoftwareCodec(name: String): Boolean =
+        name.startsWith("OMX.google.") || name.startsWith("c2.android.") || name.contains("sw", ignoreCase = true)
+
+    /** True when [actual] lowers resolution, FPS, or drops to software encoding compared to [wanted]. */
+    fun isQualityDowngrade(wanted: Pick, actual: Pick): Boolean =
+        actual.w < wanted.w || actual.h < wanted.h || actual.fps < wanted.fps || (!isSoftwareCodec(wanted.codec) && isSoftwareCodec(actual.codec))
+
+    /**
+     * Filters [rungs] according to user policy: when [allowQualityDowngrade] is false, keeps only
+     * rung 0 and same-quality fallbacks (e.g. dropping profile or switching bitrate mode) without
+     * silently lowering resolution, FPS, or falling back to a software encoder.
+     */
+    fun safeRungs(q: Want, coders: List<Coder>, allowQualityDowngrade: Boolean): List<Pick> {
+        val all = rungs(q, coders)
+        if (allowQualityDowngrade || all.size <= 1) return all
+        val top = all.first()
+        return all.filterIndexed { idx, pick -> idx == 0 || !isQualityDowngrade(top, pick) }
+    }
+
     /** Not more than three restarts in half a minute: then the phone cannot go on. */
     class Restarts {
         private val at = ArrayDeque<Long>()
