@@ -3,9 +3,9 @@ set -euo pipefail
 
 MODE=""
 APK=""
-EXPECTED_CERT_SHA256="700f94fa2b0c99cda5baf3a793378af548015d1fe532a19a5c092f40855a69a3"
+EXPECTED_CERT_SHA256="09516d4e1c6202cad61c0cece479a6694017b68e142246b103556185b2631f40"
 EXPECTED_VERSION_NAME=""
-MIN_VERSION_CODE="20600"
+MIN_VERSION_CODE="10000"
 MAPPING_FILE=""
 
 while [[ $# -gt 0 ]]; do
@@ -107,7 +107,7 @@ if not m_pkg:
     pkg_name, ver_code, ver_name = "", 0, ""
 else:
     pkg_name, ver_code, ver_name = m_pkg.group(1), int(m_pkg.group(2)), m_pkg.group(3)
-    want_pkg = "com.srrecorder.app.debug" if mode == "debug" else "com.srrecorder.app"
+    want_pkg = "com.zenkai.recorder.debug" if mode == "debug" else "com.zenkai.recorder"
     if pkg_name != want_pkg:
         fail(f"Unexpected applicationId '{pkg_name}', expected '{want_pkg}'")
     if ver_code < min_ver_code:

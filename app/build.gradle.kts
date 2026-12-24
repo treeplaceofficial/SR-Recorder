@@ -17,11 +17,11 @@ android {
     namespace = "com.srrecorder.app"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.srrecorder.app"
+        applicationId = "com.zenkai.recorder"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20600
-        versionName = "1.6.0"
+        versionCode = 10000
+        versionName = "1.0.0"
     }
     androidResources { localeFilters += listOf("en", "ru"); generateLocaleConfig = true }
     signingConfigs {

@@ -35,7 +35,7 @@
     <string name="n_preparing">Подготовка…</string>
     <string name="n_countdown">Запись начнётся через %1$d</string>
     <string name="n_recording">Запись…</string>
-    <string name="n_recording_text">Нажмите, чтобы открыть SR Recorder</string>
+    <string name="n_recording_text">Нажмите, чтобы открыть Zenkai</string>
     <string name="n_paused">Пауза</string>
     <string name="n_paused_text">Записано %1$s, нажмите «Продолжить»</string>
     <string name="n_saved">Видео сохранено</string>
@@ -112,7 +112,7 @@
     <string name="shot_format">Формат</string>
     <string name="shot_quality">Качество</string>
     <string name="folder">Место сохранения</string>
-    <string name="folder_default">Movies/SR Recorder и Pictures/SR Recorder</string>
+    <string name="folder_default">Movies/Zenkai и Pictures/Zenkai</string>
     <string name="folder_reset">Стандартные папки</string>
     <string name="name_format">Формат имени файла</string>
     <string name="theme_system">Как в системе</string>
@@ -132,12 +132,12 @@
     <string name="last_error_hint">Нажмите, чтобы посмотреть и отправить</string>
     <string name="reset">Сбросить настройки</string>
     <string name="reset_text">Все настройки вернутся к стандартным. Записи останутся.</string>
-    <string name="crash_title">SR Recorder закрылось с ошибкой</string>
+    <string name="crash_title">Zenkai закрылось с ошибкой</string>
     <string name="crash_text">В отчёте об ошибке нет файлов и картинок. Отправить его тому, кто помогает с приложением?</string>
     <string name="crash_send">Отправить</string>
 
     <string name="need_overlay">Разрешите «Поверх других приложений» в настройках</string>
-    <string name="need_camera">Разрешите камеру в настройках SR Recorder</string>
+    <string name="need_camera">Разрешите камеру в настройках Zenkai</string>
     <string name="note_no_inner">Звук приложений недоступен: запись без него</string>
     <string name="note_no_mic">Микрофон занят или недоступен: запись без него</string>
     <string name="note_no_audio_perm">Нет разрешения на микрофон: запись без звука</string>
@@ -272,13 +272,13 @@
     <string name="join_mismatch">У этих видео разный размер или кодек — без перекодирования их не склеить</string>
     <string name="err_join">Не удалось склеить: %1$s</string>
     <string name="support">Поддержка</string>
-    <string name="app_title">SR Recorder — запись экрана</string>
+    <string name="app_title">Zenkai — запись экрана</string>
     <string name="version_n">Версия %1$s</string>
     <string name="share_app">Поделиться этим приложением</string>
     <string name="err_share_app">Не удалось подготовить файл</string>
     <string name="privacy">Конфиденциальность</string>
     <string name="privacy_sub">Бесплатно, без рекламы, аналитики и интернета</string>
-    <string name="privacy_text">SR Recorder полностью бесплатный: без рекламы, покупок и подписок. Он не собирает аналитику и не выходит в интернет — у приложения нет такого разрешения. Записи и скриншоты остаются только на телефоне. Микрофон и камера работают только во время записи, если вы их включили, и об этом всегда видно уведомление. Защищённые видео и приложения, запрещающие запись, SR Recorder не обходит — там будет чёрный экран.</string>
+    <string name="privacy_text">Zenkai полностью бесплатный: без рекламы, покупок и подписок. Он не собирает аналитику и не выходит в интернет — у приложения нет такого разрешения. Записи и скриншоты остаются только на телефоне. Микрофон и камера работают только во время записи, если вы их включили, и об этом всегда видно уведомление. Защищённые видео и приложения, запрещающие запись, Zenkai не обходит — там будет чёрный экран.</string>
     <string name="no_errors">Ошибок не было</string>
     <string name="reset_sub">Записи останутся</string>
     <string name="fps_screen">%1$d FPS — экран показывает не больше %2$d Гц, новых кадров не станет</string>
@@ -393,7 +393,7 @@
     <string name="i_reading">Читаю файл…</string>
     <string name="per_min">%1$s/мин</string>
     <string name="res_up_header">Больше экрана: картинка увеличивается</string>
-    <string name="features">Что умеет SR Recorder</string>
+    <string name="features">Что умеет Zenkai</string>
     <string name="features_sub">Коротко обо всём</string>
     <string name="features_text">Запись экрана\n• Качество на пределе телефона: разрешение экрана, наибольшая частота кадров, весь битрейт кодера, H.265, H.264 или AV1, если он есть в телефоне\n• Проверка телефона за полминуты: таблица, какое качество на самом деле держит каждый кодер\n• Если кодер откажет, запись сама возьмёт качество попроще и пойдёт дальше новой частью\n• Поворот экрана, складывание и смена разрешения не прерывают запись\n• Разрешения от 240p до 4K, форматы кадра 9:16, 16:9, 1:1, 4:3, 21:9 и другие, свой размер\n• Битрейт до предела кодера или свой, режимы VBR, CBR и CQ, постоянная частота кадров для монтажа\n• Защита от сбоев: если телефон выключится, запись сохранится почти целиком, а готовое видео — обычный MP4, который открывается везде\n• При сильном нагреве снижает битрейт, а не обрывает запись; это можно выключить\n\nЗвук\n• Звук приложений, микрофон или оба сразу: в одной дорожке или в двух, со своей громкостью у каждого, шумоподавление микрофона\n• AAC-LC или HE-AAC, до 48 кГц и 320 кбит/с\n• Выбор микрофона: встроенный, проводной или USB\n\nВо время записи\n• Время, FPS или размер файла в островке и рядом с часами\n• Пауза, стоп и скриншот из уведомления, плитки или встряхиванием\n• Панель поверх приложений: микрофон и звук приложений выключаются и включаются на ходу\n• Кнопка поверх приложений, камера на экране, отсчёт перед стартом\n• Рисование: перо, линия, стрелка, прямоугольник, овал, отмена и повтор\n• Отметки моментов кнопкой на панели или скриншотом; потом переход к ним и клип вокруг отметки\n• Логотип и текст попадают только в видео, на экране их не видно\n\nПосле записи\n• Обрезка и склейка без потери качества\n• GIF из фрагмента до 15 секунд\n• Поиск, порядок и избранное в списке записей\n• Подробные сведения: ровность кадров, битрейт, кодек, цвета, звук и что случилось во время записи\n• Отчёт для разбора сбоя: текст виден до отправки, имён файлов и приложений в нём нет\n• Диагностика: кодеры телефона, разрешения и последние записи\n• Скриншоты в PNG, JPEG или WebP\n\nДля всех\n• Телефоны и планшеты, Android 8–17; подсказки по батарее и автозапуску под прошивку телефона\n• Бесплатно: без рекламы, без интернета и без сбора данных\n• Три значка, один из них берёт цвета обоев; светлая, тёмная и чёрная тема</string>
     <string name="saving_title">Сохраняю видео</string>
@@ -433,7 +433,7 @@
     <string name="rp_settings">НАСТРОЙКИ ЗАПИСИ</string>
     <string name="rp_events">СОБЫТИЯ ЗАПИСИ</string>
     <string name="rp_none">Неизвестны: файл записан другим приложением или отчёта о нём уже нет</string>
-    <string name="rp_made">Записано: SR Recorder %1$s, Android %2$s</string>
+    <string name="rp_made">Записано: Zenkai %1$s, Android %2$s</string>
     <string name="rp_encoder">Кодер</string>
     <string name="rp_screen">Экран</string>
     <string name="ev_start">Запись началась</string>
@@ -633,7 +633,7 @@
     <string name="custom_size_sub">Своя ширина и высота в точках; приложение подгонит под кодер</string>
     <string name="prefix_sub">Слово в начале имени, чтобы проще искать</string>
     <string name="folder_sub">Куда сохранять. Если папка пропадёт, запись ляжет в обычную</string>
-    <string name="folder_reset_sub">Снова сохранять в Movies/SR Recorder</string>
+    <string name="folder_reset_sub">Снова сохранять в Movies/Zenkai</string>
     <string name="text_bold_sub">Жирный текст легче читать на пёстром фоне</string>
     <string name="text_color_sub">Цвет букв в видео</string>
     <string name="banner_text_sub">Что написать поверх видео</string>
@@ -657,7 +657,7 @@
     <string name="mark_clip">Клип вокруг отметки</string>
     <string name="tiles_add">Плитки в шторке</string>
     <string name="tiles_add_sub">Добавить «Запись экрана» и «Скриншот» в быстрые настройки</string>
-    <string name="tiles_manual">Откройте шторку, нажмите карандаш и перетащите плитки SR Recorder в быстрые настройки</string>
+    <string name="tiles_manual">Откройте шторку, нажмите карандаш и перетащите плитки Zenkai в быстрые настройки</string>
     <string name="tiles_done">Плиток в шторке: %1$d из 2</string>
     <string name="per_hour">Примерно %1$s за час записи</string>
     <string name="heat_save">Снижать битрейт при нагреве</string>
