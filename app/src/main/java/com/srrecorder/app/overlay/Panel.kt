@@ -25,11 +25,12 @@ import com.srrecorder.app.rec.Rec
 @SuppressLint("ClickableViewAccessibility", "ViewConstructor")
 class Panel(private val ctx: Context, private val svc: Context, private val closed: () -> Unit) {
     private companion object {
-        const val BG = 0xEB1B1D21.toInt()
-        const val ON = 0xFFF1F3F6.toInt()
-        const val INK = 0xFF16181C.toInt()
-        const val OFF = 0xFF3A3F47.toInt()
-        const val DEAD = 0xFF7A808A.toInt()
+        const val BG = 0xF50A0B0E.toInt()
+        const val RIM = 0x26FFFFFF
+        const val ON = 0xFFF2F4F8.toInt()
+        const val INK = 0xFF0E1015.toInt()
+        const val OFF = 0xFF262A33.toInt()
+        const val DEAD = 0xFF6B7280.toInt()
         const val RED = 0xFFFF3B30.toInt()
     }
 
@@ -39,13 +40,13 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
     private val main = Handler(Looper.getMainLooper())
     private fun d(v: Float) = Overlay.dp(ctx, v)
     private val dot = View(ctx).apply { background = Overlay.oval(RED) }
-    private val title = line(16f, Typeface.BOLD)
+    private val title = line(15f, Typeface.BOLD)
     private val time = line(16f, Typeface.BOLD).apply { fontFeatureSettings = "tnum" }
-    private val more = line(13f, Typeface.NORMAL).apply { setTextColor(0xFFB9BEC7.toInt()); fontFeatureSettings = "tnum" }
+    private val more = line(12f, Typeface.NORMAL).apply { setTextColor(0xFFA7B0C0.toInt()); fontFeatureSettings = "tnum" }
     private val head: LinearLayout = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = d(48f)
-        addView(dot, LinearLayout.LayoutParams(d(10f), d(10f)).apply { marginEnd = d(10f) })
+        minimumHeight = d(44f)
+        addView(dot, LinearLayout.LayoutParams(d(9f), d(9f)).apply { marginEnd = d(9f) })
         addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         addView(more, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = d(10f) })
         addView(time)
@@ -56,10 +57,10 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
     private val second = LinearLayout(ctx).apply { gravity = Gravity.CENTER }
     private val root = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        background = Overlay.round(BG, d(32f).toFloat(), d(1f), 0x26FFFFFF)
-        setPadding(d(18f), d(6f), d(18f), d(14f))
+        background = Overlay.round(BG, d(28f).toFloat(), d(1f), RIM)
+        setPadding(d(18f), d(8f), d(18f), d(14f))
         addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        addView(first, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        addView(first, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(4f) })
         addView(second, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(10f) })
         setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) { close(); true } else false }
     }
@@ -76,7 +77,7 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
     private fun say(text: Int) = Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
 
     private fun source(has: Boolean, off: Boolean, on: Int, no: Int, onDesc: Int, offDesc: Int, none: Int, act: String) = when {
-        !has -> B(no, none, DEAD, 0x22FFFFFF) { say(none) }
+        !has -> B(no, none, DEAD, 0x1AFFFFFF) { say(none) }
         off -> B(no, offDesc, Color.WHITE, OFF) { send(act) }
         else -> B(on, onDesc, INK, ON) { send(act) }
     }
@@ -103,13 +104,13 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
         if (now == drawn) return
         drawn = now
         // Four equal buttons in a row on any screen, never smaller than a finger needs.
-        val size = ((lp.width - d(36f)) / 4 - d(12f)).coerceIn(d(48f), d(60f))
+        val size = ((lp.width - d(36f)) / 4 - d(12f)).coerceIn(d(48f), d(58f))
         first.removeAllViews()
         left.forEach { first.addView(button(it, size)) }
         first.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         right.forEach { first.addView(button(it, size)) }
         second.removeAllViews()
-        tools.forEach { second.addView(button(it, d(48f))) }
+        tools.forEach { second.addView(button(it, d(46f))) }
     }
 
     private fun button(b: B, size: Int) = Overlay.icon(ctx, b.icon, size, b.tint, b.bg, b.action).apply {
@@ -125,26 +126,28 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
             val paused = s.phase == Phase.PAUSED
             title.text = ctx.getString(if (paused) R.string.n_paused else R.string.n_recording)
             time.text = Rec.clock(s.elapsed())
-            more.text = if (s.fps >= 0 && !paused) "${s.fps} FPS" else ""
+            more.text = if (s.fps >= 0 && !paused) ctx.getString(R.string.fps_real, s.fps, s.fpsChosen) else ""
             dot.alpha = if (paused) 0.35f else 1f
             fill()
             main.postDelayed(this, 250)
         }
     }
 
-    /** Opens near the height [y] at which the button stands. */
+    /** Opens near the height [y] at which the button stands, clamped inside safe vertical zones. */
     fun open(y: Int): Boolean {
         if (open) return true
         val (sw, sh) = Overlay.screen(ctx)
-        lp.width = minOf(sw - d(24f), d(420f))
+        lp.width = minOf(sw - d(24f), d(400f))
         lp.x = (sw - lp.width) / 2
         fill()
         root.measure(View.MeasureSpec.makeMeasureSpec(lp.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-        lp.y = y.coerceIn(d(24f), (sh - root.measuredHeight - d(48f)).coerceAtLeast(d(24f)))
+        lp.y = y.coerceIn(d(36f), (sh - root.measuredHeight - d(56f)).coerceAtLeast(d(36f)))
         open = Overlay.add(wm, root, lp)
         if (open) {
             root.alpha = 0f
-            root.animate().alpha(1f).setDuration(160).start()
+            root.scaleX = 0.94f
+            root.scaleY = 0.90f
+            root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
             main.post(tick)
         }
         return open

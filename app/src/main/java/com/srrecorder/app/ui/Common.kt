@@ -141,8 +141,17 @@ fun Header(text: String) {
 /** Rows that belong together: one rounded block, a thin gap between its rows. */
 @Composable
 fun Group(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius)
     androidx.compose.runtime.CompositionLocalProvider(LocalRow provides MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+        Column(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                .padding(com.srrecorder.app.ui.theme.ZenkaiTokens.Hairline)
+                .clip(RoundedCornerShape(com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius - 1.dp)),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+            content = content,
+        )
     }
 }
 
