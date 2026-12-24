@@ -36,7 +36,8 @@ class App : Application() {
                 com.srrecorder.app.rec.Reports.cut(this@App, uri, why)
                 runCatching { settings.update { it.copy(killed = why + 100) } }
             }
-            val saved = runCatching { Storage.dropBroken(this@App, began) }.getOrDefault(0)
+            val recovery = runCatching { Storage.recoverAll(this@App, began) }.getOrDefault(Storage.RecoverySummary())
+            val saved = recovery.recovered
             com.srrecorder.app.rec.Reports.prune(this@App)
             if (saved > 0) runCatching {
                 val n = androidx.core.app.NotificationCompat.Builder(this@App, CH_DONE)

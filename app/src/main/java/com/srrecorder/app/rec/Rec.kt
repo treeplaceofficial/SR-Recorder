@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
-enum class Phase { IDLE, STARTING, COUNTDOWN, RECORDING, PAUSED, STOPPING, SHOOTING }
+enum class Phase { IDLE, STARTING, COUNTDOWN, RECORDING, PAUSED, STOPPING, FINALIZING, RECOVERING, SHOOTING }
 
 /** The one truth about the recording: the screens, tiles and bubble only read it. */
 data class RecState(
@@ -59,8 +59,10 @@ data class RecState(
     /** Moments marked in this recording. */
     val marks: Int = 0,
 ) {
+    val canStart get() = phase == Phase.IDLE
     val busy get() = phase != Phase.IDLE
     val recording get() = phase == Phase.RECORDING || phase == Phase.PAUSED
+    val finalizing get() = phase == Phase.STOPPING || phase == Phase.FINALIZING
 
     /** Milliseconds of recorded time, without pauses. */
     fun elapsed(now: Long = SystemClock.elapsedRealtime()): Long {

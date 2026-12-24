@@ -56,7 +56,7 @@ class Bubble private constructor(
             ))
             return Bubble(ctx, p, buttons = { emptyList() }, card = svc, label = {
                 val s = Rec.state.value
-                if (s.phase == Phase.STOPPING) "…" else Rec.clock(s.elapsed())
+                if (s.finalizing) "…" else Rec.clock(s.elapsed())
             })
         }
 
