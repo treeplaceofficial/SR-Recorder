@@ -283,17 +283,18 @@ private fun facts(ctx: Context, item: Item): Facts {
                     val sc = scan(ex, i, 15_000)
                     val st = com.srrecorder.app.media.FrameStats.of(sc.times)
                     if (st != null) {
-                        val span = sc.last - sc.first
+                        val span = (sc.last - sc.first).coerceAtLeast(0L)
                         val avg = st.avgFps
                         // Read only in part: the counts stand for the whole length.
-                        val frames = if (sc.partial) (avg * (sc.end - sc.first) / 1e6).toLong() + 1 else st.frames.toLong()
+                        val frames = if (sc.partial && sc.end > sc.first) (avg * (sc.end - sc.first) / 1e6).toLong() + 1 else st.frames.toLong()
                         val approx = if (sc.partial) "≈ " else ""
+                        val partialNote = if (sc.partial) "\n" + ctx.getString(R.string.i_part_read, fmtDur(span / 1000)) else ""
                         rows += R.string.i_fps to ctx.getString(R.string.i_fps_full, num(avg), st.peak, approx + String.format(Locale.getDefault(), "%,d", frames))
                         rows += R.string.i_gaps to ctx.getString(R.string.i_gaps_v, num(st.minMs, 2), num(st.maxMs, 2)) +
-                            if (sc.partial) "\n" + ctx.getString(R.string.i_part_read, fmtDur(span / 1000)) else ""
-                        rows += R.string.i_even to ctx.getString(R.string.i_even_off, ctx.getString(if (st.steady) R.string.i_even_yes else R.string.i_even_no), num(st.offShare * 100))
-                        rows += R.string.i_video_bitrate to approx + rate(ctx, sc.bytes * 8.0 * 1_000_000 / st.durationUs)
-                        if (sc.keys > 1) rows += R.string.i_keyframes to ctx.getString(R.string.i_keyframe_every, num(span / 1e6 / (sc.keys - 1)))
+                            "\n" + ctx.getString(R.string.i_gaps_pct, num(st.p50Ms, 2), num(st.p95Ms, 2), num(st.p99Ms, 2)) + partialNote
+                        rows += R.string.i_even to ctx.getString(R.string.i_even_off, ctx.getString(if (st.steady) R.string.i_even_yes else R.string.i_even_no), num(st.offShare * 100)) + partialNote
+                        if (st.durationUs > 0) rows += R.string.i_video_bitrate to approx + rate(ctx, sc.bytes * 8.0 * 1_000_000 / st.durationUs)
+                        if (sc.keys > 1 && span > 0) rows += R.string.i_keyframes to ctx.getString(R.string.i_keyframe_every, num(span / 1e6 / (sc.keys - 1)))
                         videoUs = length(f) ?: (sc.end - sc.first + (st.durationUs - span))
                     }
                     rows += R.string.i_codec to videoCodec(mime, f)

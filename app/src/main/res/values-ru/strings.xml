@@ -237,7 +237,7 @@
     <string name="free_for">Свободно %1$s · хватит примерно на %2$s</string>
     <string name="hours_minutes">%1$d ч %2$d мин</string>
     <string name="parts">Частей сохранено: %1$d</string>
-    <string name="fps_real">%1$d из %2$d FPS</string>
+    <string name="fps_real">FPS записи: %1$d / %2$d</string>
     <string name="fps_low">Кадров меньше выбранного: картинка не меняется или кодер не успевает</string>
     <string name="fps_cut">Кодер не держит %1$d FPS — запись идёт с %2$d FPS</string>
     <string name="low_space">Мало места: запись остановлена и сохранена</string>
@@ -418,6 +418,7 @@
     <string name="hz_f">%1$d Гц</string>
     <string name="i_gaps">Интервал между кадрами</string>
     <string name="i_gaps_v">от %1$s до %2$s мс</string>
+    <string name="i_gaps_pct">p50 %1$s · p95 %2$s · p99 %3$s мс</string>
     <string name="i_even">Ровность</string>
     <string name="i_even_yes">Частота ровная</string>
     <string name="i_even_no">Частота плавает</string>
