@@ -130,6 +130,7 @@ class CaptureService : LifecycleService() {
     private var shake: SensorEventListener? = null
     private var shooting = false
     private var parts = 1
+    private var sessionId = ""
     private var stopAsked = false
     /** What happens during the recording, for its report. */
     private lateinit var log: Reports.Live
@@ -214,10 +215,10 @@ class CaptureService : LifecycleService() {
     // ---------------- start ----------------
 
     private fun start(intent: Intent) {
-        if (projection != null || Rec.state.value.phase == Phase.STOPPING) return
+        if (projection != null || !Rec.state.value.canStart) return
         stopping = false
         stopAsked = false
-        parts = 1; content = null; plan = null; rung = 0; seen = null; renewing = false
+        parts = 1; sessionId = java.util.UUID.randomUUID().toString(); content = null; plan = null; rung = 0; seen = null; renewing = false
         marks = MarkLog(); heatMax = 0; lowered = false; startWall = System.currentTimeMillis()
         p = prefs.now()
         log = Reports.Live(this)
@@ -416,6 +417,7 @@ class CaptureService : LifecycleService() {
         seen?.let { log.event("overlays", if (it) "1" else "0") }
         log.open(o.uri, facts(pick, e, pl.screenHz))
         com.srrecorder.app.core.Phone.Running.set(this, o.uri)
+        trackOutput(o)
         if (e is CodecEngine && rung > 0) {
             val was = rungs[0]
             val now = "${Quality.label(pick.w, pick.h)} ${pick.fps}"
@@ -557,7 +559,6 @@ class CaptureService : LifecycleService() {
         renewing = true
         try {
             val old = out ?: return
-            val short = because == "turn" && parts == 1 && Rec.state.value.elapsed() < 2000
             val list = withContext(Dispatchers.IO) { rungsFor(pl) }
             var i = if (because == "turn") rung else rung + 1
             var oldFirst = because != "turn"
@@ -568,18 +569,19 @@ class CaptureService : LifecycleService() {
                     runCatching {
                         e.next(next, pick, oldFirst, detach = { runCatching { vd?.surface = null }; comp?.release(); comp = null },
                             attach = { s -> attach(e, pick, pl, s) },
-                            done = { ok -> if (short) old.discard() else partDone(old, ok) })
+                            done = { ok -> partDone(old, ok) })
                     }
                 }
                 if (went.isSuccess) {
                     out = next; plan = pl; rungs = list; rung = i
-                    // A first part shorter than a moment is thrown away, and its marks with it.
-                    if (short) marks.part(Rec.state.value.elapsed()) else { parts++; keepMarks(old.name) }
+                    parts++
+                    keepMarks(old.name)
                     val size = "${pick.w}×${pick.h}"
                     val code = if (because == "turn") "turn" else "restart"
                     log.event(code, size)
                     log.open(next.uri, facts(pick, e, pl.screenHz))
                     com.srrecorder.app.core.Phone.Running.set(this, next.uri)
+                    trackOutput(next)
                     log.event(code, size)
                     partFrom = SystemClock.elapsedRealtime()
                     Rec.set(null) { it.copy(w = pick.w, h = pick.h, fpsChosen = pick.fps, codec = com.srrecorder.app.ui.codecName(pick.mime)) }
@@ -806,6 +808,63 @@ class CaptureService : LifecycleService() {
         runCatching { getSystemService(NotificationManager::class.java).notify(NID_FROZEN, n) }
     }
 
+    private fun trackOutput(o: Storage.Out) {
+        com.srrecorder.app.media.RecoveryJournal.track(
+            this,
+            com.srrecorder.app.media.RecoveryJournal.Entry(
+                sessionId = sessionId,
+                uri = o.uri.toString(),
+                name = o.name,
+                where = o.where,
+                filePath = o.filePath,
+                startedAtSec = System.currentTimeMillis() / 1000,
+                state = com.srrecorder.app.media.RecoveryJournal.State.RECORDING,
+                partIndex = parts,
+            )
+        )
+    }
+
+    /**
+     * Finalizes a recording output without ever silently deleting non-empty user data:
+     * - If playable (even if encoder stop timed out), patches duration if needed, remuxes to classic MP4, and commits.
+     * - If non-empty and unplayable, leaves the file intact on disk and marks it QUARANTINED in RecoveryJournal.
+     * - Only truly empty (0-byte) files are discarded.
+     */
+    private fun finalizeOutput(o: Storage.Out, ok: Boolean, progress: (Float) -> Unit = {}): Uri? {
+        val origUri = o.uri.toString()
+        com.srrecorder.app.media.RecoveryJournal.markState(this, origUri, com.srrecorder.app.media.RecoveryJournal.State.FINALIZING)
+        val playable = o.playable()
+        if (playable) {
+            if (!ok && com.srrecorder.app.media.Remux.fragmented(o.pfd.fileDescriptor)) {
+                runCatching {
+                    val dur = com.srrecorder.app.rec.engine.Mp4Duration.measure(o.pfd.fileDescriptor) + 33_000
+                    com.srrecorder.app.rec.engine.Mp4Duration.patch(o.pfd.fileDescriptor, dur)
+                }
+            }
+            val finalOut = Storage.classic(this, p, o, progress)
+            val committed = runCatching { finalOut.commit() }.getOrNull()
+            if (committed != null) {
+                com.srrecorder.app.media.RecoveryJournal.complete(this, origUri)
+                com.srrecorder.app.media.RecoveryJournal.complete(this, finalOut.uri.toString())
+                return committed
+            }
+            if (finalOut.hasData()) {
+                finalOut.abandonForRecovery()
+                com.srrecorder.app.media.RecoveryJournal.markState(this, finalOut.uri.toString(), com.srrecorder.app.media.RecoveryJournal.State.QUARANTINED)
+            }
+            return null
+        }
+        if (o.hasData()) {
+            Log.w(TAG, "unfinished recording has data (${o.statSize()} B) but is not playable: quarantined for recovery")
+            o.abandonForRecovery()
+            com.srrecorder.app.media.RecoveryJournal.markState(this, origUri, com.srrecorder.app.media.RecoveryJournal.State.QUARANTINED)
+            return null
+        }
+        o.discard()
+        com.srrecorder.app.media.RecoveryJournal.complete(this, origUri)
+        return null
+    }
+
     /** The current file reached the size limit: the next one takes over without a pause. */
     private fun rotate(e: CodecEngine) {
         if (renewing) return
@@ -817,13 +876,13 @@ class CaptureService : LifecycleService() {
         log.event("part", parts)
         log.open(next.uri)
         com.srrecorder.app.core.Phone.Running.set(this, next.uri)
+        trackOutput(next)
         log.event("part", parts)
         e.rotate(next) { ok -> partDone(old, ok) }
     }
 
     private fun partDone(o: Storage.Out, ok: Boolean) {
-        val good = ok && o.playable()
-        val uri = if (good) runCatching { Storage.classic(this, p, o).commit() }.getOrNull() else { o.discard(); null }
+        val uri = finalizeOutput(o, ok)
         if (uri != null) main.post {
             Rec.set(null) { it.copy(parts = it.parts + 1, lastSaved = uri) }
             toast(getString(R.string.part_saved, Rec.state.value.parts))
@@ -849,6 +908,7 @@ class CaptureService : LifecycleService() {
                 parts++
                 log.event("part", parts)
                 log.open(e.current.uri)
+                trackOutput(e.current)
                 log.event("part", parts)
                 Thread { partDone(o, ok) }.start()
             }
@@ -1013,18 +1073,14 @@ class CaptureService : LifecycleService() {
                 runCatching { mp?.unregisterCallback(projectionCallback) }
                 runCatching { mp?.stop() }
                 if (o != null) {
-                    val good = ok && o.playable()
-                    if (ok && !good) Log.w(TAG, "the file does not open as a video: dropped")
-                    if (good) {
-                        // The crash-safe journal becomes an ordinary MP4 that every app opens and seeks in.
-                        val shown = java.util.concurrent.atomic.AtomicInteger(-1)
-                        // The copy never waits for the notification: it only posts a new percent.
-                        val f = Storage.classic(this@CaptureService, p, o) { part ->
-                            val pct = (part * 100).toInt()
-                            if (shown.getAndSet(pct) != pct) main.post { notify(savingNotification(part)) }
-                        }
-                        saved = runCatching { f.commit() }.getOrNull()
-                    } else o.discard()
+                    Rec.set(this@CaptureService) { it.copy(phase = Phase.FINALIZING) }
+                    // The crash-safe journal becomes an ordinary MP4 that every app opens and seeks in.
+                    val shown = java.util.concurrent.atomic.AtomicInteger(-1)
+                    // The copy never waits for the notification: it only posts a new percent.
+                    saved = finalizeOutput(o, ok) { part ->
+                        val pct = (part * 100).toInt()
+                        if (shown.getAndSet(pct) != pct) main.post { notify(savingNotification(part)) }
+                    }
                 }
             }
             val error = when {
@@ -1096,7 +1152,11 @@ class CaptureService : LifecycleService() {
         runCatching { vd?.release() }; vd = null
         runCatching { comp?.release() }; comp = null; recSurface = null
         runCatching { engine?.release() }; engine = null
-        out?.discard(); out = null
+        out?.let { o ->
+            if (o.hasData()) o.abandonForRecovery()
+            else { o.discard(); com.srrecorder.app.media.RecoveryJournal.complete(this, o.uri.toString()) }
+        }
+        out = null
         removeExtras()
         runCatching { mp?.unregisterCallback(projectionCallback) }
         runCatching { mp?.stop() }
@@ -1255,7 +1315,11 @@ class CaptureService : LifecycleService() {
             runCatching { vd?.release() }
             runCatching { comp?.release() }
             runCatching { engine?.release() }
-            out?.discard()
+            out?.let { o ->
+                if (o.hasData()) o.abandonForRecovery()
+                else { o.discard(); com.srrecorder.app.media.RecoveryJournal.complete(this, o.uri.toString()) }
+            }
+            out = null
             runCatching { projection?.stop() }
             Rec.set(this) { RecState(lastSaved = it.lastSaved, lastShot = it.lastShot) }
         }

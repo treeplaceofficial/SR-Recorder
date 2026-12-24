@@ -367,7 +367,7 @@ private fun RecordFab(s: RecState, onRecord: () -> Unit) {
     ) {
         when {
             s.phase == Phase.COUNTDOWN -> Text(s.countdown.toString(), style = MaterialTheme.typography.titleLarge)
-            s.phase == Phase.STOPPING || s.phase == Phase.STARTING || s.phase == Phase.SHOOTING -> CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.5.dp)
+            s.finalizing || s.phase == Phase.STARTING || s.phase == Phase.RECOVERING || s.phase == Phase.SHOOTING -> CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.5.dp)
             live -> Icon(Icons.Rounded.Stop, null, Modifier.size(30.dp))
             else -> Icon(Icons.Rounded.Videocam, null, Modifier.size(28.dp))
         }

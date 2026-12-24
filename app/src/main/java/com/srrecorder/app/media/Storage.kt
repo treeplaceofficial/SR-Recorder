@@ -70,6 +70,7 @@ object Storage {
         var uri: Uri = uri
             private set
         private var file: File? = file
+        internal val filePath: String get() = file?.absolutePath.orEmpty()
 
         /** Gives the file the name it should have (it was written under a temporary one). */
         internal fun rename(to: String) {
@@ -77,7 +78,15 @@ object Storage {
                 when (where) {
                     Item.Where.STORE -> ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, to) }, null, null)
                     Item.Where.TREE -> DocumentsContract.renameDocument(ctx.contentResolver, uri, to)?.let { Reports.move(ctx, uri, it); uri = it }
-                    Item.Where.FILE -> file?.let { f -> val n = File(f.parentFile, to); if (f.renameTo(n)) { file = n; Reports.move(ctx, uri, Uri.fromFile(n)); uri = Uri.fromFile(n) } }
+                    Item.Where.FILE -> file?.let { f ->
+                        val n = File(f.parentFile, to)
+                        if (f.renameTo(n)) {
+                            file = n
+                            val nextUri = if (done) scan(ctx, n, mime) ?: Uri.fromFile(n) else Uri.fromFile(n)
+                            Reports.move(ctx, uri, nextUri)
+                            uri = nextUri
+                        }
+                    }
                 }
             }.onFailure { android.util.Log.w("Storage", "rename", it) }
         }
@@ -94,18 +103,34 @@ object Storage {
                     uri
                 }
                 Item.Where.TREE -> uri
-                Item.Where.FILE -> scan(ctx, file!!, mime)?.also { Reports.move(ctx, uri, it) } ?: uri
+                Item.Where.FILE -> scan(ctx, file!!, mime)?.also { Reports.move(ctx, uri, it); uri = it } ?: uri
             }
         }
 
-        /** The file opens as a video with at least one track: a recorder that died mid-way leaves no index. */
-        fun playable(): Boolean = runCatching {
-            val ex = android.media.MediaExtractor()
-            try {
-                ex.setDataSource(pfd.fileDescriptor)
-                ex.trackCount > 0
-            } finally { ex.release() }
-        }.getOrDefault(false)
+        /** Size on disk in bytes, or 0 if unavailable. */
+        fun statSize(): Long = runCatching {
+            val s = pfd.statSize
+            if (s >= 0) s else (file?.length() ?: 0L)
+        }.getOrDefault(0L)
+
+        /** True when at least one byte was written to the backing file. */
+        fun hasData(): Boolean = statSize() > 0L
+
+        /**
+         * Stronger container validation than track count alone: verifies non-zero size,
+         * at least one video track, and at least one readable sample.
+         */
+        fun playable(): Boolean = validateFd(pfd.fileDescriptor, statSize())
+
+        /**
+         * Closes the file descriptor without deleting the underlying file or its report,
+         * leaving it intact on disk for crash recovery or quarantine.
+         */
+        fun abandonForRecovery() {
+            if (done) return
+            done = true
+            runCatching { pfd.close() }
+        }
 
         fun discard() {
             if (done) return
@@ -158,25 +183,50 @@ object Storage {
     }
 
     /**
+     * Verifies that a video file descriptor is non-empty, opens in MediaExtractor,
+     * contains a video track, and yields at least one readable sample.
+     */
+    fun validateFd(fd: java.io.FileDescriptor, size: Long = -1L): Boolean = runCatching {
+        if (size == 0L) return false
+        val ex = android.media.MediaExtractor()
+        try {
+            ex.setDataSource(fd)
+            val videoTrack = (0 until ex.trackCount).firstOrNull { t ->
+                ex.getTrackFormat(t).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true
+            } ?: return false
+            ex.selectTrack(videoTrack)
+            ex.sampleTime >= 0
+        } finally { ex.release() }
+    }.getOrDefault(false)
+
+    /**
      * Turns a finished crash-safe recording into an ordinary MP4 (same picture and sound, copied).
-     * Returns the file to keep: the new one, or [src] itself when there is nothing to do, too little
-     * room, or the copy failed (the crash-safe file plays too).
+     * Commits and validates the classic MP4 BEFORE removing the source journal so a mid-step crash
+     * can never lose both copies. Returns the file to keep: the new one, or [src] itself when there
+     * is nothing to do, too little room, or the copy failed.
      */
     fun classic(ctx: Context, p: Prefs, src: Out, progress: (Float) -> Unit = {}): Out {
         if (!src.mime.startsWith("video") || !Remux.fragmented(src.pfd.fileDescriptor)) return src
-        val size = runCatching { src.pfd.statSize }.getOrDefault(0L)
+        val size = src.statSize()
         if (size <= 0 || free().let { it in 1 until size + 300L * 1024 * 1024 }) return src
         val stem = src.name.substringBeforeLast('.')
         val tmp = runCatching { newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES, "${stem}_sr.mp4") }.getOrNull() ?: return src
         val ok = Remux.copy(src.pfd.fileDescriptor, tmp.pfd.fileDescriptor, progress) && tmp.playable()
         if (!ok) { tmp.discard(); return src }
-        Reports.move(ctx, src.uri, tmp.uri)
+        // Commit the validated derivative FIRST so it is durable before we touch the original journal.
+        val published = runCatching { tmp.commit() }.getOrNull()
+        if (published == null) { tmp.discard(); return src }
+        Reports.move(ctx, src.uri, published)
+        RecoveryJournal.complete(ctx, src.uri.toString())
         src.discard()
         tmp.rename(src.name)
         return tmp
     }
 
-    /** [classic] for a recording found in the media store after a sudden stop. Returns the new item, still pending. */
+    /**
+     * [classic] for a recording found in the media store after a sudden stop.
+     * Publishes (IS_PENDING=0) the validated copy BEFORE deleting [uri]. Returns the published URI.
+     */
     private fun classicStore(ctx: Context, coll: Uri, uri: Uri): Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
         val (name, path) = ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)?.use {
@@ -193,12 +243,66 @@ object Storage {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val dst = ctx.contentResolver.insert(coll, values) ?: return null
-            val ok = runCatching { ctx.contentResolver.openFileDescriptor(dst, "rw")?.use { d -> Remux.copy(it.fileDescriptor, d.fileDescriptor) } ?: false }.getOrDefault(false)
+            val ok = runCatching {
+                ctx.contentResolver.openFileDescriptor(dst, "rw")?.use { d ->
+                    Remux.copy(it.fileDescriptor, d.fileDescriptor) && validateFd(d.fileDescriptor, d.statSize)
+                } ?: false
+            }.getOrDefault(false)
             if (!ok) { runCatching { ctx.contentResolver.delete(dst, null, null) }; return null }
+            val published = runCatching {
+                ctx.contentResolver.update(dst, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) > 0
+            }.getOrDefault(false)
+            if (!published) { runCatching { ctx.contentResolver.delete(dst, null, null) }; return null }
             Reports.move(ctx, uri, dst)
             runCatching { ctx.contentResolver.delete(uri, null, null) }
             runCatching { ctx.contentResolver.update(dst, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null) }
             return dst
+        }
+    }
+
+    /** Remuxes a recovered direct file (Android 8-9) to classic MP4 safely, keeping [srcFile] if remux fails. */
+    private fun classicFile(ctx: Context, srcFile: File): File {
+        val size = srcFile.length()
+        if (size <= 0 || free().let { f -> f in 1 until size + 300L * 1024 * 1024 }) return srcFile
+        val tmp = File(srcFile.parentFile, srcFile.nameWithoutExtension + "_sr.mp4")
+        val ok = runCatching {
+            ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY).use { s ->
+                if (!Remux.fragmented(s.fileDescriptor)) return srcFile
+                ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE).use { d ->
+                    Remux.copy(s.fileDescriptor, d.fileDescriptor) && validateFd(d.fileDescriptor, tmp.length())
+                }
+            }
+        }.getOrDefault(false)
+        if (!ok) { runCatching { tmp.delete() }; return srcFile }
+        Reports.move(ctx, Uri.fromFile(srcFile), Uri.fromFile(tmp))
+        runCatching { srcFile.delete() }
+        return if (tmp.renameTo(srcFile)) {
+            Reports.move(ctx, Uri.fromFile(tmp), Uri.fromFile(srcFile))
+            srcFile
+        } else tmp
+    }
+
+    /** Remuxes a recovered SAF document to classic MP4 when the user's chosen tree is still writable. */
+    private fun classicTree(ctx: Context, treeStr: String, uri: Uri, name: String): Uri {
+        if (!treeUsable(ctx, treeStr)) return uri
+        val src = runCatching { ctx.contentResolver.openFileDescriptor(uri, "r") }.getOrNull() ?: return uri
+        src.use { s ->
+            if (!Remux.fragmented(s.fileDescriptor)) return uri
+            if (free().let { f -> f in 1 until s.statSize + 300L * 1024 * 1024 }) return uri
+            val tree = runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(treeStr)) }.getOrNull() ?: return uri
+            val stem = name.substringBeforeLast('.')
+            val dstDoc = runCatching { tree.createFile(VIDEO, "${stem}_sr") }.getOrNull() ?: return uri
+            val ok = runCatching {
+                ctx.contentResolver.openFileDescriptor(dstDoc.uri, "rw")?.use { d ->
+                    Remux.copy(s.fileDescriptor, d.fileDescriptor) && validateFd(d.fileDescriptor, d.statSize)
+                } ?: false
+            }.getOrDefault(false)
+            if (!ok) { runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, dstDoc.uri) }; return uri }
+            Reports.move(ctx, uri, dstDoc.uri)
+            runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }
+            val renamed = runCatching { DocumentsContract.renameDocument(ctx.contentResolver, dstDoc.uri, name) }.getOrNull()
+            if (renamed != null) { Reports.move(ctx, dstDoc.uri, renamed); return renamed }
+            return dstDoc.uri
         }
     }
 
@@ -279,68 +383,213 @@ object Storage {
         }
     }
 
-    /** Recordings left half-written when the process was killed (Android 10+: still pending). */
+    /** Result of a startup crash-recovery pass. */
+    data class RecoverySummary(val recovered: Int = 0, val quarantined: Int = 0)
+
+    /** Backward-compatible entry point returning the count of recovered recordings. */
+    fun dropBroken(ctx: Context, before: Long): Int = recoverAll(ctx, before).recovered
+
     /**
-     * Files left unfinished by a sudden stop. A recording that still plays (fragmented MP4 keeps it readable)
-     * is kept and shown; the rest is removed. Returns how many recordings came back.
+     * Recovers unfinished recordings left behind by a sudden stop across all backends:
+     * MediaStore (Android 10+), SAF custom folder (TREE), and direct files (Android 8-9).
+     *
+     * Safety policy:
+     * - Empty (0-byte) stubs are cleaned up.
+     * - Playable recordings have their duration patched, are remuxed into classic MP4 when possible,
+     *   and are published.
+     * - Non-empty files that cannot be opened/repaired are NEVER silently deleted; they are marked
+     *   [RecoveryJournal.State.QUARANTINED] so user data is preserved.
      */
-    fun dropBroken(ctx: Context, before: Long): Int {
-        if (Build.VERSION.SDK_INT < 29) return 0
-        if (com.srrecorder.app.rec.Rec.state.value.busy) return 0
+    fun recoverAll(ctx: Context, before: Long): RecoverySummary {
+        if (com.srrecorder.app.rec.Rec.state.value.busy) return RecoverySummary()
+        com.srrecorder.app.rec.Rec.set(ctx) {
+            if (it.phase == com.srrecorder.app.rec.Phase.IDLE) it.copy(phase = com.srrecorder.app.rec.Phase.RECOVERING) else it
+        }
         var saved = 0
-        // Anything begun before this process ([before], seconds) belongs to one that is gone.
-        val cut = before
-        for (coll in listOf(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY))) {
-            val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DISPLAY_NAME)
-            val sel = "${MediaStore.MediaColumns.IS_PENDING}=1 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
-            val args = arrayOf("%/$FOLDER/%")
-            val c = if (Build.VERSION.SDK_INT >= 30) {
-                ctx.contentResolver.query(coll, proj, Bundle().apply {
-                    putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, sel)
-                    putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
-                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
-                }, null)
-            } else {
-                @Suppress("DEPRECATION")
-                ctx.contentResolver.query(MediaStore.setIncludePending(coll), proj, sel, args, null)
+        var quarantined = 0
+        val handled = HashSet<String>()
+        val alreadyQuarantined = RecoveryJournal.quarantined(ctx).mapTo(HashSet()) { it.uri }
+        try {
+            val prefs = runCatching { (ctx.applicationContext as com.srrecorder.app.App).settings.now() }.getOrNull()
+            // 1. Journaled sessions (works on MediaStore, SAF, and Android 8-9 direct files).
+            for (entry in RecoveryJournal.pendingBefore(ctx, before)) {
+                handled += entry.uri
+                when (entry.where) {
+                    Item.Where.STORE -> {
+                        val r = recoverStoreUri(ctx, Uri.parse(entry.uri), entry.name)
+                        when (r) {
+                            RecoverOutcome.RECOVERED -> { saved++; RecoveryJournal.complete(ctx, entry.uri) }
+                            RecoverOutcome.EMPTY_REMOVED, RecoverOutcome.MISSING -> RecoveryJournal.complete(ctx, entry.uri)
+                            RecoverOutcome.QUARANTINED -> { quarantined++; RecoveryJournal.markState(ctx, entry.uri, RecoveryJournal.State.QUARANTINED) }
+                        }
+                    }
+                    Item.Where.TREE -> {
+                        val r = recoverTreeUri(ctx, prefs?.folder.orEmpty(), Uri.parse(entry.uri), entry.name)
+                        when (r) {
+                            RecoverOutcome.RECOVERED -> { saved++; RecoveryJournal.complete(ctx, entry.uri) }
+                            RecoverOutcome.EMPTY_REMOVED, RecoverOutcome.MISSING -> RecoveryJournal.complete(ctx, entry.uri)
+                            RecoverOutcome.QUARANTINED -> { quarantined++; RecoveryJournal.markState(ctx, entry.uri, RecoveryJournal.State.QUARANTINED) }
+                        }
+                    }
+                    Item.Where.FILE -> {
+                        val r = recoverDirectFile(ctx, entry.filePath, entry.name)
+                        when (r) {
+                            RecoverOutcome.RECOVERED -> { saved++; RecoveryJournal.complete(ctx, entry.uri) }
+                            RecoverOutcome.EMPTY_REMOVED, RecoverOutcome.MISSING -> RecoveryJournal.complete(ctx, entry.uri)
+                            RecoverOutcome.QUARANTINED -> { quarantined++; RecoveryJournal.markState(ctx, entry.uri, RecoveryJournal.State.QUARANTINED) }
+                        }
+                    }
+                }
             }
-            c?.use {
-                while (it.moveToNext()) {
-                    if (it.getLong(1) >= cut) continue
-                    val dname = it.getString(2).orEmpty()
-                    val uri = ContentUris.withAppendedId(coll, it.getLong(0))
-                    val plays = coll.toString().contains("video") && runCatching {
-                        ctx.contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
-                            val ex = android.media.MediaExtractor()
-                            try {
-                                ex.setDataSource(fd.fileDescriptor)
-                                (0 until ex.trackCount).any { t -> ex.getTrackFormat(t).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true } &&
-                                    run { ex.selectTrack(0); ex.sampleTime >= 0 }
-                            } finally { ex.release() }
-                        } ?: false
-                    }.getOrDefault(false)
-                    if (plays) {
-                        // Its length is not in its header yet: count it from the samples and write it in.
-                        // (An ordinary MP4 left unpublished by a crash right after its copy already has it.)
-                        runCatching { ctx.contentResolver.openFileDescriptor(uri, "rw")?.use { fd ->
-                            if (Remux.fragmented(fd.fileDescriptor))
-                                com.srrecorder.app.rec.engine.Mp4Duration.patch(fd.fileDescriptor, com.srrecorder.app.rec.engine.Mp4Duration.measure(fd.fileDescriptor) + 33_000)
-                        } }
-                        // Then into an ordinary MP4, as a recording that ended well would be.
-                        val keep = runCatching { classicStore(ctx, coll, uri) }.getOrNull() ?: uri
-                        runCatching { ctx.contentResolver.update(keep, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
-                            .onSuccess {
-                                saved++
-                                // Shown in the list as «восстановлено», so the person knows this one was saved after a crash.
-                                val name = dname.removeSuffix("_sr.mp4").let { n -> if (n.endsWith(".mp4")) n else "$n.mp4" }
-                                val app = ctx.applicationContext as com.srrecorder.app.App
-                                app.scope.launch { app.settings.update { p -> p.copy(recovered = p.recovered + name) } }
+
+            // 2. Orphaned MediaStore IS_PENDING=1 rows not present in the journal (Android 10+).
+            if (Build.VERSION.SDK_INT >= 29) {
+                for (coll in listOf(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY))) {
+                    val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DISPLAY_NAME)
+                    val sel = "${MediaStore.MediaColumns.IS_PENDING}=1 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+                    val args = arrayOf("%/$FOLDER/%")
+                    val c = if (Build.VERSION.SDK_INT >= 30) {
+                        ctx.contentResolver.query(coll, proj, Bundle().apply {
+                            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, sel)
+                            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+                            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+                        }, null)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        ctx.contentResolver.query(MediaStore.setIncludePending(coll), proj, sel, args, null)
+                    }
+                    c?.use {
+                        while (it.moveToNext()) {
+                            if (it.getLong(1) >= before) continue
+                            val dname = it.getString(2).orEmpty()
+                            val uri = ContentUris.withAppendedId(coll, it.getLong(0))
+                            val uriStr = uri.toString()
+                            if (uriStr in handled || uriStr in alreadyQuarantined) continue
+                            if (!coll.toString().contains("video")) {
+                                // Pending image stub with 0 bytes can be cleaned up; non-empty images are kept.
+                                val sz = runCatching { ctx.contentResolver.openFileDescriptor(uri, "r")?.use { fd -> fd.statSize } ?: 0L }.getOrDefault(0L)
+                                if (sz <= 0L) runCatching { ctx.contentResolver.delete(uri, null, null) }
+                                continue
                             }
-                    } else runCatching { ctx.contentResolver.delete(uri, null, null) }
+                            when (recoverStoreUri(ctx, uri, dname)) {
+                                RecoverOutcome.RECOVERED -> saved++
+                                RecoverOutcome.QUARANTINED -> {
+                                    quarantined++
+                                    RecoveryJournal.track(ctx, RecoveryJournal.Entry(
+                                        sessionId = "orphan",
+                                        uri = uriStr,
+                                        name = dname,
+                                        where = Item.Where.STORE,
+                                        startedAtSec = it.getLong(1),
+                                        state = RecoveryJournal.State.QUARANTINED,
+                                    ))
+                                }
+                                RecoverOutcome.EMPTY_REMOVED, RecoverOutcome.MISSING -> {}
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            com.srrecorder.app.rec.Rec.set(ctx) {
+                if (it.phase == com.srrecorder.app.rec.Phase.RECOVERING) it.copy(phase = com.srrecorder.app.rec.Phase.IDLE) else it
+            }
+        }
+        return RecoverySummary(saved, quarantined)
+    }
+
+    private enum class RecoverOutcome { RECOVERED, EMPTY_REMOVED, MISSING, QUARANTINED }
+
+    private fun noteRecovered(ctx: Context, dname: String) {
+        val name = dname.removeSuffix("_sr.mp4").let { n -> if (n.endsWith(".mp4")) n else "$n.mp4" }
+        val app = ctx.applicationContext as? com.srrecorder.app.App ?: return
+        app.scope.launch { app.settings.update { p -> p.copy(recovered = p.recovered + name) } }
+    }
+
+    private fun recoverStoreUri(ctx: Context, uri: Uri, dname: String): RecoverOutcome {
+        if (Build.VERSION.SDK_INT < 29) return RecoverOutcome.MISSING
+        val pfd = runCatching { ctx.contentResolver.openFileDescriptor(uri, "r") }.getOrNull() ?: return RecoverOutcome.MISSING
+        val (size, plays) = pfd.use { fd ->
+            val sz = runCatching { fd.statSize }.getOrDefault(0L)
+            sz to (sz > 0L && validateFd(fd.fileDescriptor, sz))
+        }
+        if (size <= 0L) {
+            runCatching { ctx.contentResolver.delete(uri, null, null) }
+            return RecoverOutcome.EMPTY_REMOVED
+        }
+        if (!plays) return RecoverOutcome.QUARANTINED
+        runCatching {
+            ctx.contentResolver.openFileDescriptor(uri, "rw")?.use { fd ->
+                if (Remux.fragmented(fd.fileDescriptor)) {
+                    com.srrecorder.app.rec.engine.Mp4Duration.patch(fd.fileDescriptor, com.srrecorder.app.rec.engine.Mp4Duration.measure(fd.fileDescriptor) + 33_000)
                 }
             }
         }
-        return saved
+        val coll = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val remuxed = runCatching { classicStore(ctx, coll, uri) }.getOrNull()
+        if (remuxed != null) {
+            noteRecovered(ctx, dname)
+            return RecoverOutcome.RECOVERED
+        }
+        val published = runCatching {
+            ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) > 0
+        }.getOrDefault(false)
+        if (published) {
+            noteRecovered(ctx, dname)
+            return RecoverOutcome.RECOVERED
+        }
+        return RecoverOutcome.QUARANTINED
+    }
+
+    private fun recoverTreeUri(ctx: Context, treeStr: String, uri: Uri, dname: String): RecoverOutcome {
+        val pfd = runCatching { ctx.contentResolver.openFileDescriptor(uri, "r") }.getOrNull() ?: return RecoverOutcome.MISSING
+        val (size, plays) = pfd.use { fd ->
+            val sz = runCatching { fd.statSize }.getOrDefault(0L)
+            sz to (sz > 0L && validateFd(fd.fileDescriptor, sz))
+        }
+        if (size <= 0L) {
+            runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }
+            return RecoverOutcome.EMPTY_REMOVED
+        }
+        if (!plays) return RecoverOutcome.QUARANTINED
+        runCatching {
+            ctx.contentResolver.openFileDescriptor(uri, "rw")?.use { fd ->
+                if (Remux.fragmented(fd.fileDescriptor)) {
+                    com.srrecorder.app.rec.engine.Mp4Duration.patch(fd.fileDescriptor, com.srrecorder.app.rec.engine.Mp4Duration.measure(fd.fileDescriptor) + 33_000)
+                }
+            }
+        }
+        runCatching { classicTree(ctx, treeStr, uri, dname) }
+        noteRecovered(ctx, dname)
+        return RecoverOutcome.RECOVERED
+    }
+
+    private fun recoverDirectFile(ctx: Context, filePath: String, dname: String): RecoverOutcome {
+        if (filePath.isBlank()) return RecoverOutcome.MISSING
+        val f = File(filePath)
+        if (!f.exists()) return RecoverOutcome.MISSING
+        val size = f.length()
+        if (size <= 0L) {
+            runCatching { f.delete() }
+            return RecoverOutcome.EMPTY_REMOVED
+        }
+        val plays = runCatching {
+            ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                validateFd(fd.fileDescriptor, size)
+            }
+        }.getOrDefault(false)
+        if (!plays) return RecoverOutcome.QUARANTINED
+        runCatching {
+            ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_WRITE).use { fd ->
+                if (Remux.fragmented(fd.fileDescriptor)) {
+                    com.srrecorder.app.rec.engine.Mp4Duration.patch(fd.fileDescriptor, com.srrecorder.app.rec.engine.Mp4Duration.measure(fd.fileDescriptor) + 33_000)
+                }
+            }
+        }
+        val finalFile = runCatching { classicFile(ctx, f) }.getOrDefault(f)
+        scan(ctx, finalFile, VIDEO)?.let { Reports.move(ctx, Uri.fromFile(finalFile), it) }
+        noteRecovered(ctx, dname.ifBlank { finalFile.name })
+        return RecoverOutcome.RECOVERED
     }
 
     // ---------- library ----------

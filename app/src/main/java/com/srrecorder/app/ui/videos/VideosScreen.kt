@@ -316,7 +316,8 @@ private fun Live(s: RecState) {
                 val big = when (s.phase) {
                     Phase.RECORDING, Phase.PAUSED -> Rec.clock(s.elapsed(now))
                     Phase.COUNTDOWN -> s.countdown.toString()
-                    Phase.STOPPING -> stringResource(R.string.saving)
+                    Phase.STOPPING, Phase.FINALIZING -> stringResource(R.string.saving)
+                    Phase.RECOVERING -> stringResource(R.string.recovered_title)
                     else -> "…"
                 }
                 Text(big, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"))
@@ -324,7 +325,8 @@ private fun Live(s: RecState) {
                 Text(stringResource(when (s.phase) {
                     Phase.PAUSED -> R.string.n_paused
                     Phase.COUNTDOWN -> R.string.starting_soon
-                    Phase.STOPPING -> R.string.saving_text
+                    Phase.STOPPING, Phase.FINALIZING -> R.string.saving_text
+                    Phase.RECOVERING -> R.string.saving_text
                     Phase.STARTING -> R.string.n_preparing
                     else -> R.string.n_recording
                 }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
