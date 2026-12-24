@@ -33,7 +33,7 @@ for p in "${patterns[@]}"; do
 done
 
 # 3. The app must never ask for network access in its sources.
-net="$(git grep -n -E 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE)' -- '*.xml' || true)"
+net="$(git grep -n -E 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE)' -- '*.xml' | grep -v 'tools:node="remove"' || true)"
 if [[ -n "$net" ]]; then
   echo "ERROR: network permission declared in a manifest:" >&2
   echo "$net" | sed 's/^/  /' >&2
