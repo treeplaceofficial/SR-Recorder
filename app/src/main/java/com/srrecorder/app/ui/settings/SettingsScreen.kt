@@ -42,10 +42,14 @@ import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -493,6 +497,11 @@ private fun Sound() {
             if (p.needsMic) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.mic_volume), p.micBoost.toFloat(), 25f..300f, 10, { "${it.toInt()}%" }, hint = stringResource(R.string.h2_mic_volume)) { v -> save { it.copy(micBoost = v.toInt()) } }
             if (p.needsInner && Build.VERSION.SDK_INT >= 29) SliderRow(Icons.Outlined.Equalizer, stringResource(R.string.inner_volume), p.innerVolume.toFloat(), 0f..200f, 7, { "${it.toInt()}%" }, hint = stringResource(R.string.h2_inner_volume)) { v -> save { it.copy(innerVolume = v.toInt()) } }
             if (p.needsMic && remember { android.media.audiofx.NoiseSuppressor.isAvailable() }) SwitchRow(Icons.Outlined.Mic, stringResource(R.string.mic_clean), stringResource(R.string.mic_clean_sub), p.micClean) { v -> save { it.copy(micClean = v) } }
+            if (p.needsMic) MicTestRow(p) {
+                if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                }
+            }
         }
     }
     Header(stringResource(R.string.a_quality))
@@ -512,6 +521,78 @@ private fun Sound() {
         ChoiceRow(Icons.Outlined.GraphicEq, stringResource(R.string.sample_rate), rates.map { ctx.getString(R.string.hz_f, it) + if (it == 48000) " — " + ctx.getString(R.string.rate_best) else "" }, rates.indexOf(p.sampleRate).coerceAtLeast(0), enabled = p.hasAudio, hint = stringResource(R.string.h2_sample_rate)) { i -> save { it.copy(sampleRate = rates[i]) } }
         ChoiceRow(Icons.Outlined.SpeakerGroup, stringResource(R.string.channel), listOf(ctx.getString(R.string.mono), ctx.getString(R.string.stereo)), if (p.stereo) 1 else 0, enabled = p.hasAudio, hint = stringResource(R.string.h2_channel)) { i -> save { it.copy(stereo = i == 1) } }
 
+    }
+}
+
+/** Live microphone VU meter and silence/clipping check inside Sound settings. */
+@Composable
+private fun MicTestRow(p: Prefs, onNeedPerm: () -> Unit) {
+    val ctx = LocalContext.current
+    var running by remember { mutableStateOf(false) }
+    var level by remember { mutableStateOf<com.srrecorder.app.rec.engine.MicMeter.Level?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val handle = remember { mutableStateOf<AutoCloseable?>(null) }
+    fun stop() {
+        runCatching { handle.value?.close() }
+        handle.value = null
+        running = false
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { stop() } }
+    val statusText = when {
+        failed -> stringResource(R.string.mic_test_err)
+        !running -> stringResource(R.string.mic_test_sub)
+        level == null -> stringResource(R.string.mic_test_sub)
+        level!!.clipping -> stringResource(R.string.mic_test_clip, Math.round(level!!.db))
+        level!!.silent -> stringResource(R.string.mic_test_silent)
+        else -> stringResource(R.string.mic_test_ok, Math.round(level!!.db))
+    }
+    val barColor = when {
+        level?.clipping == true -> MaterialTheme.colorScheme.error
+        level?.silent == false -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outline
+    }
+    Column(Modifier.fillMaxWidth().background(rowColor()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.GraphicEq, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.mic_test), style = MaterialTheme.typography.bodyLarge)
+                Text(statusText, style = MaterialTheme.typography.bodySmall, color = if (failed || level?.clipping == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = {
+                if (running) {
+                    stop()
+                } else if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    onNeedPerm()
+                } else {
+                    failed = false
+                    level = null
+                    running = true
+                    val h = com.srrecorder.app.rec.engine.MicMeter.start(
+                        ctx = ctx,
+                        p = p,
+                        onLevel = { lvl -> level = lvl },
+                        onError = { failed = true; running = false },
+                    )
+                    if (h == null) {
+                        failed = true
+                        running = false
+                    } else {
+                        handle.value = h
+                    }
+                }
+            }) {
+                Text(stringResource(if (running) R.string.mic_test_stop else R.string.mic_test_start))
+            }
+        }
+        if (running) {
+            Spacer(Modifier.height(10.dp))
+            val frac = (level?.normalized ?: 0f).coerceIn(0.02f, 1f)
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                Box(Modifier.fillMaxWidth(frac).height(6.dp).clip(RoundedCornerShape(3.dp)).background(barColor))
+            }
+        }
     }
 }
 

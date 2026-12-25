@@ -183,6 +183,13 @@ object Storage {
         return newOut(ctx, p, VIDEO, ".mp4", Environment.DIRECTORY_MOVIES, "${stem}_${tag}_$stamp.mp4")
     }
 
+    /** Extracted audio track saved to Music/Zenkai (or the chosen SAF folder). */
+    fun newAudio(ctx: Context, p: Prefs, base: String): Out {
+        val stem = base.substringBeforeLast('.').take(80)
+        val stamp = SimpleDateFormat("HHmmss", Locale.US).format(Date())
+        return newOut(ctx, p, "audio/mp4", ".m4a", Environment.DIRECTORY_MUSIC, "${stem}_audio_$stamp.m4a")
+    }
+
     /**
      * Verifies that a video file descriptor is non-empty, opens in MediaExtractor,
      * contains a video track, and yields at least one readable sample.
@@ -339,8 +346,11 @@ object Storage {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/$FOLDER")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val coll = if (mime.startsWith("video")) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val coll = when {
+                mime.startsWith("video") -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                mime.startsWith("audio") -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                else -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
             val uri = ctx.contentResolver.insert(coll, values) ?: error("MediaStore refused a new file")
             val pfd = try {
                 ctx.contentResolver.openFileDescriptor(uri, "rw") ?: error("no descriptor")

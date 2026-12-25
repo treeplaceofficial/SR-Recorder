@@ -742,4 +742,19 @@
     <string name="c_start">Перед записью</string>
     <string name="s_back">Работа в фоне</string>
     <string name="m_live">Во время записи</string>
+    <string name="grab_frame">Кадр</string>
+    <string name="grab_saved">Кадр сохранён в «Скриншоты»</string>
+    <string name="err_grab">Не удалось сохранить кадр: %1$s</string>
+    <string name="extract_audio">Аудио</string>
+    <string name="audio_saved">Аудио сохранено в Music/Zenkai</string>
+    <string name="audio_none_in_video">В этой записи нет аудиодорожки</string>
+    <string name="err_audio_extract">Не удалось извлечь аудио: %1$s</string>
+    <string name="mic_test">Проверка микрофона</string>
+    <string name="mic_test_sub">Уровень сигнала и проверка на тишину перед записью</string>
+    <string name="mic_test_start">Проверить</string>
+    <string name="mic_test_stop">Стоп</string>
+    <string name="mic_test_ok">Сигнал есть (%1$d дБ)</string>
+    <string name="mic_test_clip">Перегруз — снизьте громкость (%1$d дБ)</string>
+    <string name="mic_test_silent">Тишина — проверьте микрофон</string>
+    <string name="mic_test_err">Микрофон занят или нет разрешения</string>
 </resources>

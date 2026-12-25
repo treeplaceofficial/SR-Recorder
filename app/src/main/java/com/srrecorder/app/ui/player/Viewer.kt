@@ -39,6 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -176,6 +178,7 @@ private fun ImagePart(item: Item) {
 @Composable
 private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val player = remember {
         ExoPlayer.Builder(ctx).build().apply {
@@ -263,8 +266,57 @@ private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modif
                 }
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!trimming) {
-                        OutlinedButton(onClick = { trimming = true; range = 0f..1f }, enabled = duration > 0) {
+                        OutlinedButton(onClick = { trimming = true; range = 0f..1f }, enabled = !busy && duration > 0) {
                             Icon(Icons.Rounded.ContentCut, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.trim))
+                        }
+                        OutlinedButton(
+                            enabled = !busy && duration > 0,
+                            onClick = {
+                                busy = true
+                                player.pause()
+                                val pos = player.currentPosition
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) {
+                                        runCatching { com.srrecorder.app.media.FrameGrab.save(ctx, App.app.settings.now(), item, pos) }
+                                    }
+                                    busy = false
+                                    if (r.isSuccess) {
+                                        Toast.makeText(ctx, R.string.grab_saved, Toast.LENGTH_SHORT).show()
+                                        Lib.refresh(ctx)
+                                    } else {
+                                        Toast.makeText(ctx, res.getString(R.string.err_grab, r.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(androidx.compose.material.icons.Icons.Outlined.PhotoCamera, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.grab_frame))
+                        }
+                        OutlinedButton(
+                            enabled = !busy && duration > 0,
+                            onClick = {
+                                busy = true; progress = 0f
+                                player.pause()
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) {
+                                        runCatching { com.srrecorder.app.media.AudioExtractor.extract(ctx, App.app.settings.now(), item) { progress = it } }
+                                    }
+                                    busy = false
+                                    if (r.isSuccess) {
+                                        Toast.makeText(ctx, R.string.audio_saved, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val err = r.exceptionOrNull()
+                                        val msg = if (err is com.srrecorder.app.media.AudioExtractor.NoAudio) res.getString(R.string.audio_none_in_video)
+                                        else res.getString(R.string.err_audio_extract, err?.message ?: "")
+                                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(androidx.compose.material.icons.Icons.Outlined.GraphicEq, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.extract_audio))
                         }
                         picked?.let { m ->
                             // A clip from 10 s before the mark to 5 s after it; the borders can still be moved.
@@ -275,7 +327,7 @@ private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modif
                                     trimming = true; range = a..maxOf(b, (a + 0.01f).coerceAtMost(1f))
                                     player.seekTo((a * duration).toLong())
                                 }
-                            }, enabled = duration > 0) {
+                            }, enabled = !busy && duration > 0) {
                                 Icon(Icons.Outlined.Flag, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.mark_clip))
                             }
                         }
@@ -297,7 +349,7 @@ private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modif
                                         trimming = false
                                         Toast.makeText(ctx, R.string.trim_saved, Toast.LENGTH_SHORT).show()
                                         Lib.refresh(ctx)
-                                    } else Toast.makeText(ctx, ctx.getString(R.string.err_trim, r.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
+                                    } else Toast.makeText(ctx, res.getString(R.string.err_trim, r.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
                                 }
                             },
                         ) { Text(stringResource(R.string.save_piece)) }
@@ -318,7 +370,7 @@ private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modif
                                     if (r.isSuccess) {
                                         Toast.makeText(ctx, R.string.gif_saved, Toast.LENGTH_SHORT).show()
                                         Lib.refresh(ctx)
-                                    } else Toast.makeText(ctx, ctx.getString(R.string.err_gif, r.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
+                                    } else Toast.makeText(ctx, res.getString(R.string.err_gif, r.exceptionOrNull()?.message ?: ""), Toast.LENGTH_LONG).show()
                                 }
                             },
                         ) { Text("GIF") }
