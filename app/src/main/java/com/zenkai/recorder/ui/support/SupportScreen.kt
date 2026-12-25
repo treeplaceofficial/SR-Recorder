@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -105,6 +106,7 @@ fun SupportScreen() {
     var report by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var diag by remember { mutableStateOf(false) }
+    var updates by remember { mutableStateOf(false) }
     val iconNow = com.zenkai.recorder.ui.prefs().icon
     val icon = remember(iconNow) { com.zenkai.recorder.ui.AppIcon.bitmap(ctx, iconNow, 192)?.asImageBitmap() }
 
@@ -122,6 +124,7 @@ fun SupportScreen() {
                 }
             }
             Group {
+                ItemRow(androidx.compose.material.icons.Icons.Outlined.SystemUpdate, stringResource(R.string.updates_title), stringResource(R.string.updates_sub), onClick = { updates = true })
                 ItemRow(Icons.Outlined.AutoAwesome, stringResource(R.string.features), stringResource(R.string.features_sub), onClick = { changes = true })
                 ItemRow(Icons.Outlined.Share, stringResource(R.string.share_app), null, onClick = { shareApp(ctx) })
                 ItemRow(Icons.Outlined.PrivacyTip, stringResource(R.string.privacy), stringResource(R.string.privacy_sub), onClick = { privacy = true })
@@ -132,20 +135,26 @@ fun SupportScreen() {
             val yes = stringResource(R.string.granted)
             val no = stringResource(R.string.not_granted)
             Group {
-                if (Build.VERSION.SDK_INT >= 33) ItemRow(Icons.Outlined.Notifications, stringResource(R.string.p_notif), null, onClick = { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }, value = if (has(Manifest.permission.POST_NOTIFICATIONS)) yes else no, bad = !has(Manifest.permission.POST_NOTIFICATIONS))
-                ItemRow(Icons.Outlined.Mic, stringResource(R.string.p_mic), null, onClick = { perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }, value = if (has(Manifest.permission.RECORD_AUDIO)) yes else no)
-                ItemRow(Icons.Outlined.PhotoCamera, stringResource(R.string.p_cam), null, onClick = { perms.launch(arrayOf(Manifest.permission.CAMERA)) }, value = if (has(Manifest.permission.CAMERA)) yes else no)
-                ItemRow(Icons.Outlined.Layers, stringResource(R.string.p_overlay), null, onClick = { openOverlaySettings(ctx) }, value = if (Overlay.can(ctx)) yes else no)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    val ok = has(Manifest.permission.POST_NOTIFICATIONS)
+                    ItemRow(Icons.Outlined.Notifications, stringResource(R.string.p_notif), null, onClick = { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }, value = if (ok) yes else no, bad = !ok, good = ok)
+                }
+                val micOk = has(Manifest.permission.RECORD_AUDIO)
+                ItemRow(Icons.Outlined.Mic, stringResource(R.string.p_mic), null, onClick = { perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }, value = if (micOk) yes else no, good = micOk)
+                val camOk = has(Manifest.permission.CAMERA)
+                ItemRow(Icons.Outlined.PhotoCamera, stringResource(R.string.p_cam), null, onClick = { perms.launch(arrayOf(Manifest.permission.CAMERA)) }, value = if (camOk) yes else no, good = camOk)
+                val ovOk = Overlay.can(ctx)
+                ItemRow(Icons.Outlined.Layers, stringResource(R.string.p_overlay), null, onClick = { openOverlaySettings(ctx) }, value = if (ovOk) yes else no, good = ovOk)
             }
             Header(stringResource(R.string.s_back))
             Group {
                 // What Android itself tells about work in the background.
                 val states = remember(resumed) { Triple(Phone.restricted(ctx), Phone.freed(ctx), Phone.powerSave(ctx)) }
-                if (Build.VERSION.SDK_INT >= 28) ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.st_bg), null, onClick = { Phone.openApp(ctx) }, value = stringResource(if (states.first) R.string.st_bg_no else R.string.st_bg_ok), bad = states.first)
-                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_doze), null, value = stringResource(if (states.second) R.string.st_doze_ok else R.string.st_doze_no), onClick = {
+                if (Build.VERSION.SDK_INT >= 28) ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.st_bg), null, onClick = { Phone.openApp(ctx) }, value = stringResource(if (states.first) R.string.st_bg_no else R.string.st_bg_ok), bad = states.first, good = !states.first)
+                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_doze), null, value = stringResource(if (states.second) R.string.st_doze_ok else R.string.st_doze_no), good = states.second, onClick = {
                     if (!openIntent(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) Phone.openApp(ctx)
                 })
-                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_save), null, value = stringResource(if (states.third) R.string.st_save_on else R.string.st_save_off), bad = states.third, onClick = {
+                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_save), null, value = stringResource(if (states.third) R.string.st_save_on else R.string.st_save_off), bad = states.third, good = !states.third, onClick = {
                     if (!openIntent(ctx, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) Phone.openApp(ctx)
                 })
                 // What the maker's shell hides from apps: the person looks, the button leads there.
@@ -163,6 +172,8 @@ fun SupportScreen() {
             }
         }
     }
+
+    if (updates) UpdateDialog { updates = false }
 
     if (changes) AlertDialog(
         onDismissRequest = { changes = false },

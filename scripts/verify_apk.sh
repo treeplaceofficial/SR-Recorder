@@ -134,7 +134,6 @@ if mode == "debug" and not is_debuggable:
 # 3. Permissions policy (Offline-first: strictly no INTERNET or unexpected permissions)
 perms = set(re.findall(r"uses-permission:\s+name='([^']+)'", badging))
 forbidden_perms = {
-    "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.ACCESS_WIFI_STATE",
     "android.permission.CHANGE_WIFI_STATE",
@@ -142,12 +141,11 @@ forbidden_perms = {
     "android.permission.ACCESS_FINE_LOCATION",
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.MANAGE_EXTERNAL_STORAGE",
-    "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.READ_PHONE_STATE",
 }
 found_forbidden = perms & forbidden_perms
 if found_forbidden:
-    fail(f"FORBIDDEN permissions present in APK (SR-PROD-004 / SR-CI-003): {sorted(found_forbidden)}")
+    fail(f"FORBIDDEN permissions present in APK: {sorted(found_forbidden)}")
 
 allowed_perms = {
     "android.permission.FOREGROUND_SERVICE",
@@ -165,13 +163,15 @@ allowed_perms = {
     "android.permission.READ_EXTERNAL_STORAGE",
     "android.permission.WRITE_EXTERNAL_STORAGE",
     "android.permission.WAKE_LOCK",
+    "android.permission.INTERNET",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
     f"{pkg_name}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 unexpected_perms = perms - allowed_perms
 if unexpected_perms:
     fail(f"Unapproved permissions detected in merged manifest: {sorted(unexpected_perms)}")
 
-# 4. Component export & permission hardening (SR-SEC-004, SR-CI-003)
+# 4. Component export & permission hardening
 comp_tags = {"activity", "activity-alias", "service", "receiver", "provider"}
 components = []
 cur = None

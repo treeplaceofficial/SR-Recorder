@@ -315,9 +315,9 @@ private fun Strip(p: Prefs, resumed: Int, onSettings: () -> Unit) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     stringResource(R.string.free_for, fmtSize(ctx, free), fmtHours(ctx, left)),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

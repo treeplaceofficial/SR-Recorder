@@ -192,8 +192,11 @@ fun Viewfinder(w: Int, h: Int, side: androidx.compose.ui.unit.Dp) {
 @Composable
 fun MenuRow(icon: ImageVector, title: String, now: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(rowColor()).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -203,16 +206,35 @@ fun MenuRow(icon: ImageVector, title: String, now: String, onClick: () -> Unit) 
     }
 }
 
-/** [value] is what is chosen now and stands out; [sub] explains. [bad] paints the value as something to look at. */
+/** [value] is what is chosen now; [bad] highlights warnings in red, [good] highlights healthy/granted states in green. */
 @Composable
-fun ItemRow(icon: ImageVector?, title: String, sub: String?, enabled: Boolean = true, onClick: (() -> Unit)?, value: String? = null, bad: Boolean = false, trailing: @Composable (() -> Unit)? = null) {
+fun ItemRow(
+    icon: ImageVector?,
+    title: String,
+    sub: String?,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)?,
+    value: String? = null,
+    bad: Boolean = false,
+    good: Boolean = false,
+    trailing: @Composable (() -> Unit)? = null,
+) {
     val m = Modifier.fillMaxWidth().background(rowColor()).let { if (onClick != null && enabled) it.clickable(onClick = onClick) else it }
     Row(m.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline, modifier = Modifier.padding(end = 16.dp).size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
-            if (!value.isNullOrEmpty()) Text(value, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 2.dp),
-                color = if (!enabled) MaterialTheme.colorScheme.outline else if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            if (!value.isNullOrEmpty()) Text(
+                value,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 2.dp),
+                color = when {
+                    !enabled -> MaterialTheme.colorScheme.outline
+                    bad -> MaterialTheme.colorScheme.error
+                    good -> com.zenkai.recorder.ui.theme.ZenkaiSuccess
+                    else -> MaterialTheme.colorScheme.secondary
+                },
+            )
             if (!sub.isNullOrEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }

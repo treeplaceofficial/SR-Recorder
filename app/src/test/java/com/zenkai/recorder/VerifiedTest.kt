@@ -62,9 +62,9 @@ class ManifestTest {
     private val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(java.io.File("src/main/AndroidManifest.xml"))
     private fun all(tag: String) = doc.getElementsByTagName(tag).let { l -> List(l.length) { l.item(it) as org.w3c.dom.Element } }
 
-    @Test fun noInternet() {
+    @Test fun noBackgroundNetworkStateOrForbiddenPermissions() {
         val asked = all("uses-permission").filter { it.getAttribute("tools:node") != "remove" }.map { it.getAttribute("android:name") }
-        assertFalse(asked.any { it.endsWith(".INTERNET") || it.endsWith(".ACCESS_NETWORK_STATE") })
+        assertFalse(asked.any { it.endsWith(".ACCESS_NETWORK_STATE") || it.endsWith(".ACCESS_WIFI_STATE") || it.endsWith(".QUERY_ALL_PACKAGES") })
         assertTrue("the libraries' own one is taken out", all("uses-permission").any { it.getAttribute("android:name").endsWith(".ACCESS_NETWORK_STATE") && it.getAttribute("tools:node") == "remove" })
     }
 

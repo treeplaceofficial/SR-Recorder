@@ -130,6 +130,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${{ steps.ver.outputs.name }}"
+          code="${{ steps.ver.outputs.code }}"
           gh release create "${GITHUB_REF_NAME}" \
             "dist/Zenkai-$v.apk" "dist/Zenkai-$v.apk.sha256" \
-            --draft --verify-tag --title "Zenkai $v" --generate-notes
+            --draft --verify-tag --title "Zenkai $v" \
+            --notes "versionCode: $code" --generate-notes
