@@ -31,6 +31,10 @@ class BubbleService : LifecycleService() {
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, BubbleService::class.java)) }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.zenkai.recorder.core.LocaleHelper.wrap(newBase))
+    }
+
     private var bubble: Bubble? = null
 
     override fun onCreate() {

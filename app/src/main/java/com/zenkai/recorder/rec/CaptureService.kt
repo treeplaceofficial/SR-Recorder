@@ -106,6 +106,10 @@ class CaptureService : LifecycleService() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.zenkai.recorder.core.LocaleHelper.wrap(newBase))
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private lateinit var p: Prefs
     private var mode = MODE_RECORD

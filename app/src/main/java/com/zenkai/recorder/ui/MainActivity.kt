@@ -104,6 +104,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.zenkai.recorder.core.LocaleHelper.wrap(newBase))
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations && !com.zenkai.recorder.rec.Rec.state.value.busy) {

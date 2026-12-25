@@ -1,0 +1,26 @@
+name: Feature Request
+description: Предложить улучшение или новую функцию для Zenkai
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу решает предложение?
+      description: Опишите сценарий использования.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Предлагаемое решение
+      description: Как это должно работать в интерфейсе или движке записи?
+    validations:
+      required: true
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Соответствие принципам Zenkai
+      options:
+        - label: Не требует фонового доступа в интернет, аккаунтов или сторонней аналитики
+          required: false

@@ -122,7 +122,7 @@
     <string name="dynamic">Wallpaper colors</string>
     <string name="dynamic_hint">The app takes its colours from the wallpaper (Material You). Off — blue</string>
     <string name="language">Language</string>
-    <string name="language_hint">Russian or English, set in the system</string>
+    <string name="language_hint">Choose app language (20 built-in languages)</string>
     <string name="granted">Allowed</string>
     <string name="not_granted">Not allowed — tap to allow</string>
     <string name="p_notif">Notifications</string>
