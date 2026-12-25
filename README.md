@@ -138,20 +138,29 @@ apksigner verify --print-certs Zenkai-<версия>.apk
 ./gradlew assembleDebug                # отладочный APK (com.zenkai.recorder.debug)
 ./gradlew assembleRelease              # релизный APK (com.zenkai.recorder)
 bash scripts/check_secrets.sh          # проверка отсутствия секретов и запрещённых разрешений
+python3 scripts/verify_repo.py         # проверка структуры, 20 локализаций, манифеста и лицензий
 bash scripts/verify_apk.sh --mode debug app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Автоматизация GitHub Actions:
-- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — обязательная проверка на каждый Pull Request в `main`: unit-тесты, lint, сборка debug/release, проверка манифеста, разрешений, ABI и отсутствия секретов.
-- [`.github/workflows/release.yml`](.github/workflows/release.yml) — сборка подписанного `Zenkai-<версия>.apk` и `.sha256` по тегу `vX.Y.Z` с проверкой подписи V2/V3 и отпечатка SHA-256 сертификата.
+Автоматизация GitHub Actions (все Actions зафиксированы по commit SHA):
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — проверки PR и `main`: структура репозитория, 20 локализаций, лицензии, секреты, unit-тесты, lint, сборка debug/release и верификация APK.
+- [`.github/workflows/release.yml`](.github/workflows/release.yml) — сборка подписанного `Zenkai-<версия>.apk` и `.sha256` по стабильным (`vX.Y.Z`) и предварительным (`vX.Y.Z-rc.N`) тегам в виде Draft Release с проверкой подписи V2/V3 и SHA-256 сертификата.
+- [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml) — статический анализ безопасности Kotlin/Android (CodeQL).
+- [`.github/workflows/dependency-review.yml`](.github/workflows/dependency-review.yml) — проверка новых и обновляемых зависимостей на уязвимости и совместимость лицензий.
 
 ---
 
-## Обратная связь и участие в разработке
+## Документация и обратная связь
 
-- **Сообщить об ошибке:** создайте Issue по шаблону [Bug Report](https://github.com/treeplaceofficial/Zenkai/issues/new?template=bug_report.yml).
-- **Предложить улучшение:** создайте Issue по шаблону [Feature Request](https://github.com/treeplaceofficial/Zenkai/issues/new?template=feature_request.yml).
-- **Правила разработки и PR:** см. [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Архитектура:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Совместимость Android и ограничения:** [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)
+- **Локализация (20 языков и RTL):** [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md)
+- **Тестирование:** [`docs/TESTING.md`](docs/TESTING.md)
+- **Выпуск версий:** [`docs/RELEASING.md`](docs/RELEASING.md)
+- **Безопасность:** [`SECURITY.md`](SECURITY.md)
+- **Поддержка и обсуждения:** [`SUPPORT.md`](SUPPORT.md) · [GitHub Discussions](https://github.com/treeplaceofficial/Zenkai/discussions)
+- **Сообщить об ошибке / предложить идею:** [Bug Report](https://github.com/treeplaceofficial/Zenkai/issues/new?template=bug_report.yml) · [Feature Request](https://github.com/treeplaceofficial/Zenkai/issues/new?template=feature_request.yml)
+- **Участие и кодекс поведения:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 
 ---
 

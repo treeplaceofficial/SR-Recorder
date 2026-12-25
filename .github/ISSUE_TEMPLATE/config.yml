@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions (Вопросы и идеи / Q&A and Ideas)
+    url: https://github.com/treeplaceofficial/Zenkai/discussions
+    about: Задайте вопрос, обсудите настройки или предложите идею для Zenkai / Ask questions or share ideas.
+  - name: Политика безопасности / Security Policy
+    url: https://github.com/treeplaceofficial/Zenkai/blob/main/SECURITY.md
+    about: Сообщить об уязвимости конфиденциально / Report a security vulnerability privately.
