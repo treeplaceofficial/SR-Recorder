@@ -81,7 +81,6 @@ class Bubble private constructor(
     private val main = Handler(Looper.getMainLooper())
     private val k = when (p.bubbleSize) { 0 -> 0.85f; 2 -> 1.2f; else -> 1f }
     private val d = { v: Float -> Overlay.dp(ctx, v * k) }
-    private val isIsland = label != null
     private val root = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val pill = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -107,9 +106,8 @@ class Bubble private constructor(
         setPadding(d(4f), d(2f), d(4f), d(2f))
         visibility = View.GONE
     }
-    private val lp = Overlay.params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, inStatusBar = isIsland)
+    private val lp = Overlay.params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
     private var expanded = false
-    private var dockedTop = false
     private val card: Panel? = card?.let { Panel(ctx, it) { expanded = false; root.visibility = View.VISIBLE; wake() } }
     private var shown = false
     private var lastTouch = System.currentTimeMillis()
@@ -120,9 +118,9 @@ class Bubble private constructor(
 
     init {
         if (label != null) {
-            pill.setPadding(d(13f), 0, d(14f), 0)
-            pill.addView(dot, LinearLayout.LayoutParams(d(10f), d(10f)))
-            pill.addView(dotGap, LinearLayout.LayoutParams(d(12f), 1))
+            pill.setPadding(d(12f), 0, d(13f), 0)
+            pill.addView(dot, LinearLayout.LayoutParams(d(9f), d(9f)))
+            pill.addView(dotGap, LinearLayout.LayoutParams(d(9f), 1))
             pill.addView(text)
         } else if (gestures != null) {
             pill.addView(dot, LinearLayout.LayoutParams(d(13f), d(13f)))
@@ -132,22 +130,10 @@ class Bubble private constructor(
             pill.addView(icon, LinearLayout.LayoutParams(d(22f), d(22f)))
             pill.minimumWidth = d(40f); pill.minimumHeight = d(40f)
         }
-        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(36f)))
+        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(34f)))
         if (gestures != null) dot.background = Overlay.oval(RED)
         root.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(6f) })
         touch()
-    }
-
-    private fun applyDockStyle(top: Boolean) {
-        dockedTop = top
-        if (!isIsland) return
-        val (_, cutoutW, _) = Overlay.cutout(ctx)
-        val gapPx = if (top) (cutoutW + d(12f)).coerceIn(d(26f), d(64f)) else d(11f)
-        val glp = dotGap.layoutParams as LinearLayout.LayoutParams
-        if (glp.width != gapPx) {
-            glp.width = gapPx
-            dotGap.layoutParams = glp
-        }
     }
 
     private val tick = object : Runnable {
@@ -163,7 +149,7 @@ class Bubble private constructor(
                 }
             }
             if (card == null && expanded && sign() != filled) fill()
-            val idle = if (dockedTop) p.bubbleAlpha.coerceIn(0.85f, 1f) else p.bubbleAlpha.coerceIn(0.05f, 1f)
+            val idle = p.bubbleAlpha.coerceIn(0.05f, 1f)
             if (!expanded && System.currentTimeMillis() - lastTouch > 3000 && root.alpha > idle + 0.05f) root.animate().alpha(idle).setDuration(400).start()
             main.postDelayed(this, 500)
         }
@@ -176,17 +162,10 @@ class Bubble private constructor(
         val land = sw > sh
         val fx = if (land) p.bubbleXL else p.bubbleX
         val fy = if (land) p.bubbleYL else p.bubbleY
-        val wantTop = isIsland && !land && fy <= 0.05f && fx in 0.3f..0.7f
-        applyDockStyle(wantTop)
         root.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        if (wantTop) {
-            val (cutTop, _, sbH) = Overlay.cutout(ctx)
-            lp.x = ((sw - root.measuredWidth) / 2).coerceAtLeast(0)
-            lp.y = ((sbH - root.measuredHeight) / 2).coerceAtLeast(cutTop.coerceAtMost(d(10f)))
-        } else {
-            lp.x = (fx * (sw - root.measuredWidth)).toInt().coerceIn(0, (sw - root.measuredWidth).coerceAtLeast(0))
-            lp.y = (fy * (sh - root.measuredHeight)).toInt().coerceIn(0, (sh - root.measuredHeight).coerceAtLeast(0))
-        }
+        val (_, _, sbH) = Overlay.cutout(ctx)
+        lp.x = (fx * (sw - root.measuredWidth)).toInt().coerceIn(0, (sw - root.measuredWidth).coerceAtLeast(0))
+        lp.y = (fy * (sh - root.measuredHeight)).toInt().coerceIn(sbH, (sh - root.measuredHeight).coerceAtLeast(sbH))
         pillX = lp.x
         shown = Overlay.add(wm, root, lp)
         if (shown) {
@@ -249,7 +228,7 @@ class Bubble private constructor(
         if (expanded) return
         expanded = true
         if (card != null) {
-            if (card.open(lp.y, fromTop = dockedTop)) root.visibility = View.INVISIBLE else expanded = false
+            if (card.open(lp.y)) root.visibility = View.INVISIBLE else expanded = false
             return
         }
         val pillW0 = pill.width.takeIf { it > 0 } ?: pill.measuredWidth
@@ -346,31 +325,21 @@ class Bubble private constructor(
     private fun snap() {
         val (sw, sh) = Overlay.screen(ctx)
         val land = sw > sh
-        val (cutTop, _, sbH) = Overlay.cutout(ctx)
-        val curW = root.width.takeIf { it > 0 } ?: root.measuredWidth
-        val snapTop = isIsland && !land && lp.y < sbH + d(60f) && abs((lp.x + curW / 2) - sw / 2) < sw * 0.28f
-        applyDockStyle(snapTop)
-        root.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val w = root.measuredWidth
-        val h = root.measuredHeight
+        val (_, _, sbH) = Overlay.cutout(ctx)
+        val w = root.width.takeIf { it > 0 } ?: root.measuredWidth
+        val h = root.height.takeIf { it > 0 } ?: root.measuredHeight
         val fromX = lp.x
-        val fromY = lp.y
-        val toX = if (snapTop) ((sw - w) / 2).coerceAtLeast(0) else if (lp.x + w / 2 < sw / 2) 0 else (sw - w).coerceAtLeast(0)
-        val toY = if (snapTop) ((sbH - h) / 2).coerceAtLeast(cutTop.coerceAtMost(d(10f))) else lp.y.coerceIn(sbH, (sh - h).coerceAtLeast(sbH))
+        val toX = if (lp.x + w / 2 < sw / 2) 0 else (sw - w).coerceAtLeast(0)
         pillX = toX
-        ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = (140 + abs(toX - fromX) / 6).toLong().coerceAtMost(300)
+        lp.y = lp.y.coerceIn(sbH, (sh - h).coerceAtLeast(sbH))
+        ValueAnimator.ofInt(fromX, toX).apply {
+            duration = (120 + abs(toX - fromX) / 6).toLong().coerceAtMost(300)
             interpolator = DecelerateInterpolator()
-            addUpdateListener { a ->
-                val t = a.animatedValue as Float
-                lp.x = (fromX + (toX - fromX) * t).toInt()
-                lp.y = (fromY + (toY - fromY) * t).toInt()
-                if (shown) runCatching { wm.updateViewLayout(root, lp) }
-            }
+            addUpdateListener { lp.x = it.animatedValue as Int; if (shown) runCatching { wm.updateViewLayout(root, lp) } }
             start()
         }
-        val fx = if (snapTop) 0.5f else if (toX == 0) 0f else 1f
-        val fy = if (snapTop) 0f else if (sh - h > 0) toY.toFloat() / (sh - h) else 0.3f
+        val fx = if (toX == 0) 0f else 1f
+        val fy = if (sh - h > 0) lp.y.toFloat() / (sh - h) else 0.28f
         App.app.scope.launch { App.app.settings.update { if (land) it.copy(bubbleXL = fx, bubbleYL = fy) else it.copy(bubbleX = fx, bubbleY = fy) } }
     }
 }
