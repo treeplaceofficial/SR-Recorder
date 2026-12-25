@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 private fun shareApp(ctx: Context) {
     runCatching {
         val dir = File(ctx.cacheDir, "share").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val out = File(dir, "SR-Recorder-${BuildConfig.VERSION_NAME}.apk")
+        val out = File(dir, "Zenkai-${BuildConfig.VERSION_NAME}.apk")
         File(ctx.applicationInfo.sourceDir).copyTo(out, overwrite = true)
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
         val send = Intent(Intent.ACTION_SEND).setType("application/vnd.android.package-archive")
@@ -112,7 +112,7 @@ fun SupportScreen() {
         TopBar(stringResource(R.string.support))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 20.dp, top = 8.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                icon?.let { Image(it, null, Modifier.size(72.dp).clip(RoundedCornerShape(19.dp))) }
+                icon?.let { Image(it, null, Modifier.size(72.dp).clip(RoundedCornerShape(com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius))) }
                 Column(Modifier.padding(start = 20.dp)) {
                     Text(stringResource(R.string.app_title), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.version_n, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)

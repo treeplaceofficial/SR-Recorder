@@ -198,7 +198,7 @@ object Reports {
      * the person sees the whole text before sending it, and the app itself sends nothing.
      */
     fun full(ctx: Context, p: com.srrecorder.app.core.Prefs): String = buildString {
-        appendLine("SR Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine("Zenkai ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine(device(ctx))
         val chip = if (Build.VERSION.SDK_INT >= 31) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else Build.HARDWARE
         appendLine("$chip · API ${Build.VERSION.SDK_INT} · ${Build.SUPPORTED_ABIS.firstOrNull()}")
@@ -227,7 +227,7 @@ object Reports {
 
     /** The text for the clipboard: [facts] are the figures already read from the file. */
     fun text(ctx: Context, uri: Uri, name: String, facts: List<Pair<Int, String>>): String = buildString {
-        appendLine("SR Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine("Zenkai ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine(device(ctx))
         appendLine()
         for ((k, v) in facts) appendLine(ctx.getString(k) + ": " + v.replace("\n", "; "))

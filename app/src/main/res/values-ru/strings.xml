@@ -757,4 +757,5 @@
     <string name="mic_test_clip">Перегруз — снизьте громкость (%1$d дБ)</string>
     <string name="mic_test_silent">Тишина — проверьте микрофон</string>
     <string name="mic_test_err">Микрофон занят или нет разрешения</string>
+    <string name="open_with">Открыть в другом приложении</string>
 </resources>

@@ -756,4 +756,5 @@
     <string name="mic_test_clip">Clipping — lower gain (%1$d dB)</string>
     <string name="mic_test_silent">Silence — check microphone</string>
     <string name="mic_test_err">Microphone busy or permission denied</string>
+    <string name="open_with">Open in another app</string>
 </resources>

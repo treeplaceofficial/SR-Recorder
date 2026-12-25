@@ -63,6 +63,20 @@ object Actions {
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching { ctx.startActivity(Intent.createChooser(send, ctx.getString(R.string.share)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
+
+    /** Opens a recording or screenshot in an external player, gallery, or video editor. */
+    fun openWith(ctx: Context, item: Item) {
+        val uri = Storage.shareable(ctx, item)
+        val type = when {
+            item.video -> "video/*"
+            item.name.endsWith(".gif", true) -> "image/gif"
+            else -> "image/*"
+        }
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { ctx.startActivity(Intent.createChooser(view, ctx.getString(R.string.open_with)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
 }
 
 @Composable
