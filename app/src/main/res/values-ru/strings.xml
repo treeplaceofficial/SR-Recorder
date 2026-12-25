@@ -807,4 +807,8 @@
     <string name="p_mic_desc">Нужен для записи голоса и звука приложений во время записи.</string>
     <string name="p_cam_desc">Нужна для окна камеры поверх экрана во время записи.</string>
     <string name="p_overlay_desc">Нужно для плавающей кнопки, камеры и рисования поверх других приложений.</string>
+    <string name="island_active">Активно</string>
+    <string name="island_stop_confirm">Стоп?</string>
+    <string name="island_hide">Скрыть островок</string>
+    <string name="island_hidden_toast">Островок скрыт — запись продолжается в уведомлении</string>
 </resources>
