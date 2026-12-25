@@ -315,6 +315,13 @@ object Storage {
         return runCatching { android.os.StatFs(Environment.getDataDirectory().path).availableBytes }.getOrDefault(0L)
     }
 
+    /** Total bytes on the recording storage partition, for the free-space progress bar. */
+    fun total(): Long {
+        val shared = runCatching { android.os.StatFs(Environment.getExternalStorageDirectory().path).totalBytes }.getOrDefault(0L)
+        if (shared > 0) return shared
+        return runCatching { android.os.StatFs(Environment.getDataDirectory().path).totalBytes }.getOrDefault(0L)
+    }
+
     internal fun newOut(ctx: Context, p: Prefs, mime: String, ext: String, dir: String, fixed: String? = null): Out {
         val name = fixed ?: name(p, ext)
         if (treeUsable(ctx, p.folder)) {

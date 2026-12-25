@@ -15,6 +15,10 @@
     <string name="videos">Videos</string>
     <string name="draw">Draw</string>
     <string name="facecam">Camera</string>
+    <string name="qt_sound">Audio</string>
+    <string name="qt_mic">Mic</string>
+    <string name="qt_cam">Camera</string>
+    <string name="qt_island">Island</string>
     <string name="share">Share</string>
     <string name="delete">Delete</string>
     <string name="deleted">Deleted</string>

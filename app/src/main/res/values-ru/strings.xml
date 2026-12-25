@@ -14,6 +14,10 @@
     <string name="videos">Видео</string>
     <string name="draw">Рисовать</string>
     <string name="facecam">Камера</string>
+    <string name="qt_sound">Звук</string>
+    <string name="qt_mic">Микрофон</string>
+    <string name="qt_cam">Камера</string>
+    <string name="qt_island">Островок</string>
     <string name="share">Поделиться</string>
     <string name="delete">Удалить</string>
     <string name="deleted">Удалено</string>
