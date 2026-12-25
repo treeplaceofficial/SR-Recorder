@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -166,14 +170,25 @@ fun UpdateDialog(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(2.dp))
                 TextButton(onClick = { openUrl(relUrl) }, modifier = Modifier.padding(0.dp)) {
                     Text(stringResource(R.string.upd_open_github))
+                    Spacer(Modifier.padding(start = 6.dp))
+                    Icon(
+                        Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         },
         confirmButton = {
             when (val s = state) {
-                is UpdateState.Idle, is UpdateState.UpToDate, is UpdateState.Error -> {
+                is UpdateState.Idle, is UpdateState.UpToDate -> {
                     Button(onClick = { UpdateManager.check(ctx) }) {
                         Text(stringResource(R.string.upd_check_btn))
+                    }
+                }
+                is UpdateState.Error -> {
+                    Button(onClick = { UpdateManager.check(ctx) }) {
+                        Text(stringResource(R.string.upd_retry_btn))
                     }
                 }
                 is UpdateState.UpdateAvailable -> {

@@ -137,7 +137,7 @@ else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 /** The first tab: what is being recorded now, then all recordings, newest first. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
+fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit, onTrimTool: () -> Unit = {}) {
     val ctx = LocalContext.current
     val p = prefs()
     val s by Rec.state.collectAsState()
@@ -188,6 +188,9 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
             Modifier.fillMaxWidth().padding(bottom = 4.dp),
         ) {
             TopBar(stringResource(R.string.title_videos)) {
+                IconButton(onClick = onTrimTool) {
+                    Icon(Icons.Outlined.ContentCut, stringResource(R.string.video_trimmer))
+                }
                 if (videos.isNotEmpty()) {
                     IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                         Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, stringResource(R.string.search))
@@ -225,7 +228,7 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
                 }
             }
             item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if ((p.bubbleShow > 0 || p.cam || p.quickBubble) && !canOverlay) Hint(stringResource(R.string.hint_overlay), stringResource(R.string.allow), { openOverlaySettings(ctx) })
                     if (s.audioNote != 0 && s.phase == Phase.IDLE) Hint(stringResource(when (s.audioNote) {
                         AudioCapture.NOTE_NO_INNER -> R.string.note_no_inner
@@ -236,8 +239,15 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
                     if (!canRead && Build.VERSION.SDK_INT >= 29 && loaded && videos.isEmpty()) Hint(stringResource(R.string.hint_read), stringResource(R.string.allow), { askRead.launch(readPerms()) })
                 }
             }
-            if (loaded && videos.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.VideoLibrary, stringResource(R.string.empty_videos), stringResource(R.string.empty_videos_hint)) }
-            else if (loaded && shown.isEmpty()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.SearchOff, stringResource(R.string.nothing_found), stringResource(if (onlyFav) R.string.nothing_found_fav else R.string.nothing_found_hint)) }
+            if (!loaded) item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().padding(top = 72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
+                    Spacer(Modifier.height(12.dp))
+                    Text(stringResource(R.string.loading_videos), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            else if (videos.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.VideoLibrary, stringResource(R.string.empty_videos), stringResource(R.string.empty_videos_hint)) }
+            else if (shown.isEmpty()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.SearchOff, stringResource(R.string.nothing_found), stringResource(if (onlyFav) R.string.nothing_found_fav else R.string.nothing_found_hint)) }
             items(shown, key = { it.uri.toString() }) { v ->
                 val on = v.uri in picked
                 VideoRow(

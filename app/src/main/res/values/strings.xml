@@ -15,10 +15,6 @@
     <string name="videos">Videos</string>
     <string name="draw">Draw</string>
     <string name="facecam">Camera</string>
-    <string name="qt_sound">Audio</string>
-    <string name="qt_mic">Mic</string>
-    <string name="qt_cam">Camera</string>
-    <string name="qt_island">Island</string>
     <string name="share">Share</string>
     <string name="delete">Delete</string>
     <string name="deleted">Deleted</string>
@@ -235,7 +231,7 @@
     <string name="delete_ask">Delete the selected files (%1$d)? This cannot be undone.</string>
     <string name="more">More</string>
     <string name="info">Details</string>
-    <string name="empty_videos_hint">Tap the red button below to start recording</string>
+    <string name="empty_videos_hint">Tap the record button to start.</string>
     <string name="empty_shots_hint">Take one with the button above or the floating button while recording</string>
     <string name="mbps_s">%1$s Mbit/s</string>
     <string name="mbps_f">%1$s Mbit/s</string>
@@ -792,4 +788,22 @@
     <string name="upd_err_downgrade">This APK is not newer than your installed version.</string>
     <string name="upd_err_sdk">This update requires a newer Android version.</string>
     <string name="upd_err_install_launch">Could not open the Android package installer.</string>
+    <string name="loading_videos">Loading…</string>
+    <string name="empty_trim_title">No videos to trim</string>
+    <string name="empty_trim_hint">Record a screen video or add one from your gallery to trim or join without re-encoding.</string>
+    <string name="version_build">Version %1$s (build %2$d)</string>
+    <string name="hub_perms">Permissions</string>
+    <string name="hub_perms_sub">Notifications, microphone, camera, overlay</string>
+    <string name="perms_summary">%1$d of %2$d granted</string>
+    <string name="hub_bg_sub">Battery optimization, power saver, OEM autostart</string>
+    <string name="bg_summary_warn">Needs attention</string>
+    <string name="bg_summary_check">Check manually</string>
+    <string name="hub_about">About Zenkai</string>
+    <string name="upd_hub_value">v%1$s · Check</string>
+    <string name="upd_retry_btn">Retry</string>
+    <string name="check_manually">Check manually</string>
+    <string name="p_notif_desc">Shows recording status, Stop button and saved-file alerts.</string>
+    <string name="p_mic_desc">Captures voice and app audio while recording.</string>
+    <string name="p_cam_desc">Shows the optional facecam overlay while recording.</string>
+    <string name="p_overlay_desc">Displays the floating button, camera and drawing over other apps.</string>
 </resources>

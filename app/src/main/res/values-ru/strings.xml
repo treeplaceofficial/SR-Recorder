@@ -14,10 +14,6 @@
     <string name="videos">Видео</string>
     <string name="draw">Рисовать</string>
     <string name="facecam">Камера</string>
-    <string name="qt_sound">Звук</string>
-    <string name="qt_mic">Микрофон</string>
-    <string name="qt_cam">Камера</string>
-    <string name="qt_island">Островок</string>
     <string name="share">Поделиться</string>
     <string name="delete">Удалить</string>
     <string name="deleted">Удалено</string>
@@ -234,7 +230,7 @@
     <string name="delete_ask">Удалить выбранные файлы (%1$d)? Это нельзя отменить.</string>
     <string name="more">Ещё</string>
     <string name="info">Сведения</string>
-    <string name="empty_videos_hint">Нажмите красную кнопку ниже, чтобы начать запись</string>
+    <string name="empty_videos_hint">Нажмите кнопку записи, чтобы начать.</string>
     <string name="empty_shots_hint">Скриншот — кнопкой сверху или плавающей кнопкой во время записи</string>
     <string name="mbps_s">%1$s Мбит/с</string>
     <string name="mbps_f">%1$s Мбит/с</string>
@@ -793,4 +789,22 @@
     <string name="upd_err_downgrade">Этот APK не новее уже установленной версии.</string>
     <string name="upd_err_sdk">Обновление требует более новую версию Android.</string>
     <string name="upd_err_install_launch">Не удалось открыть системный установщик Android.</string>
+    <string name="loading_videos">Загрузка…</string>
+    <string name="empty_trim_title">Нет видео для обрезки</string>
+    <string name="empty_trim_hint">Запишите видео с экрана или добавьте файл из галереи, чтобы обрезать или склеить без перекодирования.</string>
+    <string name="version_build">Версия %1$s (сборка %2$d)</string>
+    <string name="hub_perms">Разрешения</string>
+    <string name="hub_perms_sub">Уведомления, микрофон, камера, поверх окон</string>
+    <string name="perms_summary">Разрешено %1$d из %2$d</string>
+    <string name="hub_bg_sub">Батарея, энергосбережение и автозапуск OEM</string>
+    <string name="bg_summary_warn">Нужно проверить</string>
+    <string name="bg_summary_check">Проверьте вручную</string>
+    <string name="hub_about">О приложении</string>
+    <string name="upd_hub_value">v%1$s · Проверить</string>
+    <string name="upd_retry_btn">Повторить</string>
+    <string name="check_manually">Проверьте вручную</string>
+    <string name="p_notif_desc">Показывает статус записи, кнопку «Стоп» и уведомление о сохранении.</string>
+    <string name="p_mic_desc">Нужен для записи голоса и звука приложений во время записи.</string>
+    <string name="p_cam_desc">Нужна для окна камеры поверх экрана во время записи.</string>
+    <string name="p_overlay_desc">Нужно для плавающей кнопки, камеры и рисования поверх других приложений.</string>
 </resources>
