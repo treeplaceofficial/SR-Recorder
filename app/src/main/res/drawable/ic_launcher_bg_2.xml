@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Deep obsidian base -->
-    <path android:fillColor="#FF0A0B0F" android:pathData="M0,0h108v108h-108z"/>
-    <!-- Subtle diagonal carbon-glass facets -->
-    <path android:fillColor="#D9161922" android:pathData="M0,46 L54,0 L76,0 L0,66 Z"/>
-    <path android:fillColor="#D9141720" android:pathData="M30,108 L108,38 L108,60 L52,108 Z"/>
-    <!-- Top-left crimson rim glow -->
+    <!-- Full-bleed obsidian base (adapts cleanly to circle, square, squircle, teardrop) -->
+    <path android:fillColor="#FF050608" android:pathData="M0,0h108v108h-108z"/>
+    <!-- Diagonal dark metallic glass facets -->
+    <path android:fillColor="#E6151820" android:pathData="M0,48 L52,0 L78,0 L0,72 Z"/>
+    <path android:fillColor="#CC1D212C" android:pathData="M24,108 L108,28 L108,54 L50,108 Z"/>
+    <!-- Top-left crimson ambient glow (visible even inside circular masks) -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="radial" android:centerX="18" android:centerY="18" android:gradientRadius="42">
-                <item android:offset="0" android:color="#B8FF1E1E"/>
-                <item android:offset="0.55" android:color="#29FF1E1E"/>
-                <item android:offset="1" android:color="#00FF1E1E"/>
+            <gradient android:type="radial" android:centerX="22" android:centerY="22" android:gradientRadius="44">
+                <item android:offset="0" android:color="#D9FF1A1A"/>
+                <item android:offset="0.52" android:color="#3BFF1A1A"/>
+                <item android:offset="1" android:color="#00FF1A1A"/>
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Bottom-right crimson rim glow -->
+    <!-- Bottom-right crimson ambient glow -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="radial" android:centerX="90" android:centerY="90" android:gradientRadius="40">
-                <item android:offset="0" android:color="#A8FF1E1E"/>
-                <item android:offset="0.55" android:color="#24FF1E1E"/>
-                <item android:offset="1" android:color="#00FF1E1E"/>
+            <gradient android:type="radial" android:centerX="86" android:centerY="86" android:gradientRadius="42">
+                <item android:offset="0" android:color="#CCFF1A1A"/>
+                <item android:offset="0.52" android:color="#33FF1A1A"/>
+                <item android:offset="1" android:color="#00FF1A1A"/>
             </gradient>
         </aapt:attr>
     </path>

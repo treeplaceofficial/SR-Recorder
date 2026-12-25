@@ -202,6 +202,9 @@ if cur is not None:
 
 allowed_exported = {
     "com.zenkai.recorder.ui.MainActivity",
+    "com.zenkai.recorder.LauncherZenkaiV2Dark",
+    "com.zenkai.recorder.LauncherZenkaiV2Light",
+    "com.zenkai.recorder.LauncherZenkaiV2Adaptive",
     "com.zenkai.recorder.LauncherZenkaiDark",
     "com.zenkai.recorder.LauncherZenkaiLight",
     "com.zenkai.recorder.LauncherZenkaiAdaptive",

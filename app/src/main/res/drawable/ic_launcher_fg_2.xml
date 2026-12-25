@@ -1,46 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Viewfinder corner brackets (strictly inside 66dp adaptive safe zone) -->
-    <path
-        android:pathData="M30,38 L30,35 Q30,30 35,30 L38,30 M70,30 L73,30 Q78,30 78,35 L78,38 M30,70 L30,73 Q30,78 35,78 L38,78 M70,78 L73,78 Q78,78 78,73 L78,70"
-        android:strokeColor="#E0E8EDF5"
-        android:strokeWidth="2.0"
-        android:strokeLineCap="round"/>
-    <!-- Crimson energy slash tucked behind Z -->
-    <path android:pathData="M64.5,44.8 L71.0,44.8 L62.5,53.5 L56.0,53.5 Z">
+    <!-- Frameless Zenkai emblem centered strictly inside the 66dp adaptive safe circle -->
+    <!-- Crimson energy wedge tucked inside the Z fold -->
+    <path android:pathData="M53.5,48.5 L62.0,42.5 L60.2,52.8 L49.0,52.8 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="71" android:startY="44.8" android:endX="56" android:endY="53.5">
-                <item android:offset="0" android:color="#FFFF453A"/>
-                <item android:offset="1" android:color="#FFB80D08"/>
+            <gradient android:type="linear" android:startX="62" android:startY="42.5" android:endX="49" android:endY="52.8">
+                <item android:offset="0" android:color="#FFFF3B30"/>
+                <item android:offset="1" android:color="#FFB30905"/>
             </gradient>
         </aapt:attr>
     </path>
     <!-- Hero metallic italic Z monogram -->
-    <path android:pathData="M38.5,38.5 L72.5,38.5 L52.0,55.8 L70.0,55.8 L66.8,61.5 L35.5,61.5 L56.0,44.2 L35.8,44.2 Z">
+    <path android:pathData="M36.5,35.5 L72.5,35.5 L49.5,53.8 L69.5,53.8 L65.8,60.2 L33.5,60.2 L56.5,41.8 L34.2,41.8 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="36" android:startY="38.5" android:endX="71" android:endY="61.5">
+            <gradient android:type="linear" android:startX="34" android:startY="35.5" android:endX="72" android:endY="60.2">
                 <item android:offset="0" android:color="#FFFFFFFF"/>
-                <item android:offset="0.52" android:color="#FFDCE2EC"/>
-                <item android:offset="1" android:color="#FF9CA5B8"/>
+                <item android:offset="0.5" android:color="#FFDDE3EE"/>
+                <item android:offset="1" android:color="#FF959FB3"/>
             </gradient>
         </aapt:attr>
     </path>
     <!-- Glowing crimson REC dot -->
-    <path android:pathData="M67.8,37.0a3.2,3.2 0 1,0 6.4,0a3.2,3.2 0 1,0 -6.4,0Z">
+    <path android:pathData="M68.2,34.5a3.3,3.3 0 1,0 6.6,0a3.3,3.3 0 1,0 -6.6,0Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="radial" android:centerX="70.1" android:centerY="36.0" android:gradientRadius="4.8">
-                <item android:offset="0" android:color="#FFFF8A7A"/>
+            <gradient android:type="radial" android:centerX="70.6" android:centerY="33.5" android:gradientRadius="5.0">
+                <item android:offset="0" android:color="#FFFF8575"/>
                 <item android:offset="0.45" android:color="#FFFF241B"/>
-                <item android:offset="1" android:color="#FFA80B06"/>
+                <item android:offset="1" android:color="#FFA60804"/>
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Geometric ZENKAI wordmark -->
+    <!-- Clean geometric ZENKAI wordmark -->
     <path
-        android:pathData="M37.2,66.8 L41.6,66.8 L37.2,71.8 L41.6,71.8 M48.0,66.8 L43.8,66.8 L43.8,71.8 L48.0,71.8 M43.8,69.3 L47.2,69.3 M50.4,71.8 L50.4,66.8 L54.6,71.8 L54.6,66.8 M57.2,66.8 L57.2,71.8 M61.2,66.8 L57.4,69.3 L61.4,71.8 M63.4,71.8 L65.8,66.8 L68.2,71.8 M64.2,70.2 L67.4,70.2 M70.6,66.8 L70.6,71.8"
-        android:strokeColor="#EBF0F3F8"
-        android:strokeWidth="1.35"
+        android:pathData="M36.8,66.4 L41.4,66.4 L36.8,71.6 L41.4,71.6 M48.0,66.4 L43.6,66.4 L43.6,71.6 L48.0,71.6 M43.6,69.0 L47.2,69.0 M50.4,71.6 L50.4,66.4 L54.8,71.6 L54.8,66.4 M57.4,66.4 L57.4,71.6 M61.6,66.4 L57.6,69.0 L61.8,71.6 M63.8,71.6 L66.3,66.4 L68.8,71.6 M64.6,70.0 L68.0,70.0 M71.2,66.4 L71.2,71.6"
+        android:strokeColor="#F0F3F8FF"
+        android:strokeWidth="1.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"/>
 </vector>
