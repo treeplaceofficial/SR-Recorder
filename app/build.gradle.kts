@@ -20,7 +20,7 @@ android {
         applicationId = "com.zenkai.recorder"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10400
+        versionCode = 10500
         versionName = "1.0.0"
     }
     androidResources { localeFilters += listOf("en", "ru"); generateLocaleConfig = true }

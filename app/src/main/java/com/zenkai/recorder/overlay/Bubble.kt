@@ -43,10 +43,10 @@ class Bubble private constructor(
     class Btn(val icon: Int, val desc: Int, val bg: Int, val action: () -> Unit)
 
     companion object {
-        private const val BG = 0xF20A0B0E.toInt()
-        private const val RIM = 0x29FFFFFF
-        private const val KEY = 0x24FFFFFF
-        private const val RED = 0xFFFF3B30.toInt()
+        private const val BG = 0xFA040507.toInt()
+        private const val RIM = 0x38FFFFFF
+        private const val KEY = 0x33FFFFFF
+        private const val RED = 0xFFFF5247.toInt()
 
         fun recording(ctx: Context, p: Prefs, svc: Context): Bubble {
             fun send(a: String) = CaptureService.send(svc, a)
@@ -79,9 +79,9 @@ class Bubble private constructor(
     private val pill = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        background = Overlay.round(BG, d(22f).toFloat(), d(1f), RIM)
-        minimumHeight = d(44f)
-        minimumWidth = d(44f)
+        background = Overlay.round(BG, d(19f).toFloat(), d(1f), RIM)
+        minimumHeight = d(38f)
+        minimumWidth = d(38f)
     }
     private val dot = View(ctx).apply { background = Overlay.oval(RED) }
     private val text = TextView(ctx).apply {
@@ -95,7 +95,7 @@ class Bubble private constructor(
     private val panel = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = Overlay.round(BG, d(24f).toFloat(), d(1f), RIM)
+        background = Overlay.round(BG, d(22f).toFloat(), d(1f), RIM)
         setPadding(d(4f), d(2f), d(4f), d(2f))
         visibility = View.GONE
     }
@@ -111,18 +111,18 @@ class Bubble private constructor(
 
     init {
         if (label != null) {
-            pill.setPadding(d(14f), 0, d(15f), 0)
-            pill.addView(dot, LinearLayout.LayoutParams(d(8f), d(8f)).apply { marginEnd = d(8f) })
+            pill.setPadding(d(12f), 0, d(14f), 0)
+            pill.addView(dot, LinearLayout.LayoutParams(d(10f), d(10f)).apply { marginEnd = d(14f) })
             pill.addView(text)
         } else if (gestures != null) {
-            pill.addView(dot, LinearLayout.LayoutParams(d(14f), d(14f)))
-            pill.minimumWidth = d(44f); pill.minimumHeight = d(44f)
+            pill.addView(dot, LinearLayout.LayoutParams(d(13f), d(13f)))
+            pill.minimumWidth = d(40f); pill.minimumHeight = d(40f)
         } else {
             val icon = android.widget.ImageView(ctx).apply { setImageResource(R.drawable.ic_rec); setColorFilter(RED) }
-            pill.addView(icon, LinearLayout.LayoutParams(d(24f), d(24f)))
-            pill.minimumWidth = d(44f); pill.minimumHeight = d(44f)
+            pill.addView(icon, LinearLayout.LayoutParams(d(22f), d(22f)))
+            pill.minimumWidth = d(40f); pill.minimumHeight = d(40f)
         }
-        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(44f)))
+        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(38f)))
         if (gestures != null) dot.background = Overlay.oval(RED)
         root.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(6f) })
         touch()

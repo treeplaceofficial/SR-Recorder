@@ -14,12 +14,12 @@ object AppIcon {
     data class Choice(val id: Int, val alias: String, val name: Int, val mipmap: Int)
 
     val choices = listOf(
-        Choice(2, "LauncherZenkaiDark", R.string.icon_amoled, R.mipmap.ic_launcher_2),
-        Choice(1, "LauncherZenkaiLight", R.string.icon_tonal, R.mipmap.ic_launcher_1),
-        Choice(5, "LauncherZenkaiAdaptive", R.string.icon_adaptive, R.mipmap.ic_launcher_5),
+        Choice(2, "LauncherZenkaiV2Dark", R.string.icon_amoled, R.mipmap.ic_launcher_2),
+        Choice(1, "LauncherZenkaiV2Light", R.string.icon_tonal, R.mipmap.ic_launcher_1),
+        Choice(5, "LauncherZenkaiV2Adaptive", R.string.icon_adaptive, R.mipmap.ic_launcher_5),
     )
-    private val legacy = emptyList<String>()
-    private val all = choices.map { it.alias }
+    private val legacy = listOf("LauncherZenkaiDark", "LauncherZenkaiLight", "LauncherZenkaiAdaptive")
+    private val all = choices.map { it.alias } + legacy
 
     fun normalize(id: Int): Int = when (id) {
         1, 2, 5 -> id

@@ -25,13 +25,15 @@ import com.zenkai.recorder.rec.Rec
 @SuppressLint("ClickableViewAccessibility", "ViewConstructor")
 class Panel(private val ctx: Context, private val svc: Context, private val closed: () -> Unit) {
     private companion object {
-        const val BG = 0xF50A0B0E.toInt()
-        const val RIM = 0x26FFFFFF
-        const val ON = 0xFFF2F4F8.toInt()
-        const val INK = 0xFF0E1015.toInt()
-        const val OFF = 0xFF262A33.toInt()
+        const val BG = 0xEB090A0E.toInt()
+        const val RIM = 0x33FFFFFF
+        const val ON = 0xFFFFFFFF.toInt()
+        const val INK = 0xFF0A0B0E.toInt()
+        const val GLASS = 0x4AFFFFFF
+        const val TOOL_GLASS = 0x2BFFFFFF
         const val DEAD = 0xFF6B7280.toInt()
-        const val RED = 0xFFFF3B30.toInt()
+        const val DOT_RED = 0xFFFF5247.toInt()
+        const val STOP_RED = 0xFFE53935.toInt()
     }
 
     private class B(val icon: Int, val desc: Int, val tint: Int, val bg: Int, val action: () -> Unit)
@@ -39,14 +41,14 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
     private val wm = Overlay.wm(ctx)
     private val main = Handler(Looper.getMainLooper())
     private fun d(v: Float) = Overlay.dp(ctx, v)
-    private val dot = View(ctx).apply { background = Overlay.oval(RED) }
+    private val dot = View(ctx).apply { background = Overlay.oval(DOT_RED) }
     private val title = line(15f, Typeface.BOLD)
-    private val time = line(16f, Typeface.BOLD).apply { fontFeatureSettings = "tnum" }
+    private val time = line(16f, Typeface.NORMAL).apply { fontFeatureSettings = "tnum" }
     private val more = line(12f, Typeface.NORMAL).apply { setTextColor(0xFFA7B0C0.toInt()); fontFeatureSettings = "tnum" }
     private val head: LinearLayout = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = d(44f)
-        addView(dot, LinearLayout.LayoutParams(d(9f), d(9f)).apply { marginEnd = d(9f) })
+        minimumHeight = d(40f)
+        addView(dot, LinearLayout.LayoutParams(d(10f), d(10f)).apply { marginEnd = d(10f) })
         addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         addView(more, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = d(10f) })
         addView(time)
@@ -58,10 +60,10 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
     private val root = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
         background = Overlay.round(BG, d(28f).toFloat(), d(1f), RIM)
-        setPadding(d(18f), d(8f), d(18f), d(14f))
+        setPadding(d(18f), d(10f), d(18f), d(14f))
         addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        addView(first, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(4f) })
-        addView(second, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(10f) })
+        addView(first, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(8f) })
+        addView(second, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = d(12f) })
         setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) { close(); true } else false }
     }
     private val lp = Overlay.params(0, WindowManager.LayoutParams.WRAP_CONTENT).apply { flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH }
@@ -78,7 +80,7 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
 
     private fun source(has: Boolean, off: Boolean, on: Int, no: Int, onDesc: Int, offDesc: Int, none: Int, act: String) = when {
         !has -> B(no, none, DEAD, 0x1AFFFFFF) { say(none) }
-        off -> B(no, offDesc, Color.WHITE, OFF) { send(act) }
+        off -> B(no, offDesc, Color.WHITE, GLASS) { send(act) }
         else -> B(on, onDesc, INK, ON) { send(act) }
     }
 
@@ -90,27 +92,27 @@ class Panel(private val ctx: Context, private val svc: Context, private val clos
         )
         val right = listOf(
             if (s.phase == Phase.PAUSED) B(R.drawable.ic_play, R.string.resume, INK, ON) { send(CaptureService.ACTION_RESUME) }
-            else B(R.drawable.ic_pause, R.string.pause, INK, ON) { send(CaptureService.ACTION_PAUSE) },
-            B(R.drawable.ic_stop, R.string.stop, Color.WHITE, RED) { close(); send(CaptureService.ACTION_STOP) },
+            else B(R.drawable.ic_pause, R.string.pause, Color.WHITE, GLASS) { send(CaptureService.ACTION_PAUSE) },
+            B(R.drawable.ic_stop, R.string.stop, Color.WHITE, STOP_RED) { close(); send(CaptureService.ACTION_STOP) },
         )
         val tools = listOf(
-            B(R.drawable.ic_shot, R.string.screenshot, Color.WHITE, OFF) { send(CaptureService.ACTION_SHOT) },
-            B(R.drawable.ic_flag, R.string.mark, Color.WHITE, OFF) { send(CaptureService.ACTION_MARK) },
+            B(R.drawable.ic_shot, R.string.screenshot, Color.WHITE, TOOL_GLASS) { send(CaptureService.ACTION_SHOT) },
+            B(R.drawable.ic_flag, R.string.mark, Color.WHITE, TOOL_GLASS) { send(CaptureService.ACTION_MARK) },
             // Drawing takes the touches of the whole screen: the panel makes room for it.
-            B(R.drawable.ic_brush, R.string.draw, if (s.drawOn) INK else Color.WHITE, if (s.drawOn) ON else OFF) { close(); send(CaptureService.ACTION_DRAW) },
-            B(R.drawable.ic_cam, R.string.facecam, if (s.camOn) INK else Color.WHITE, if (s.camOn) ON else OFF) { send(CaptureService.ACTION_CAM) },
+            B(R.drawable.ic_brush, R.string.draw, if (s.drawOn) INK else Color.WHITE, if (s.drawOn) ON else TOOL_GLASS) { close(); send(CaptureService.ACTION_DRAW) },
+            B(R.drawable.ic_cam, R.string.facecam, if (s.camOn) INK else Color.WHITE, if (s.camOn) ON else TOOL_GLASS) { send(CaptureService.ACTION_CAM) },
         )
         val now = (left + right + tools).joinToString { "${it.icon}:${it.bg}" }
         if (now == drawn) return
         drawn = now
-        // Four equal buttons in a row on any screen, never smaller than a finger needs.
-        val size = ((lp.width - d(36f)) / 4 - d(12f)).coerceIn(d(48f), d(58f))
+        // Four hero circular buttons in the primary row (audio left, pause/stop right).
+        val size = ((lp.width - d(36f)) / 4 - d(12f)).coerceIn(d(50f), d(58f))
         first.removeAllViews()
         left.forEach { first.addView(button(it, size)) }
         first.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         right.forEach { first.addView(button(it, size)) }
         second.removeAllViews()
-        tools.forEach { second.addView(button(it, d(46f))) }
+        tools.forEach { second.addView(button(it, d(40f))) }
     }
 
     private fun button(b: B, size: Int) = Overlay.icon(ctx, b.icon, size, b.tint, b.bg, b.action).apply {
