@@ -14,13 +14,13 @@ val keyFile = key("storeFile", "SR_KEYSTORE")
 val signed = keyFile != null && key("storePassword", "SR_KEYSTORE_PASSWORD") != null
 
 android {
-    namespace = "com.srrecorder.app"
+    namespace = "com.zenkai.recorder"
     compileSdk = 37
     defaultConfig {
         applicationId = "com.zenkai.recorder"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10300
+        versionCode = 10400
         versionName = "1.0.0"
     }
     androidResources { localeFilters += listOf("en", "ru"); generateLocaleConfig = true }

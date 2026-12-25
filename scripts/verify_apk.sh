@@ -201,31 +201,22 @@ if cur is not None:
     components.append(cur)
 
 allowed_exported = {
-    "com.srrecorder.app.ui.MainActivity",
-    "com.srrecorder.app.LauncherZenkaiDark",
-    "com.srrecorder.app.LauncherZenkaiLight",
-    "com.srrecorder.app.LauncherZenkaiAdaptive",
-    "com.srrecorder.app.LauncherSrDark",
-    "com.srrecorder.app.LauncherSrLight",
-    "com.srrecorder.app.LauncherSrAdaptive",
-    "com.srrecorder.app.IconTonal",
-    "com.srrecorder.app.IconAmoled",
-    "com.srrecorder.app.IconAdaptive",
-    "com.srrecorder.app.IconClassic",
-    "com.srrecorder.app.IconNeon",
-    "com.srrecorder.app.IconMint",
-    "com.srrecorder.app.tile.RecordTile",
-    "com.srrecorder.app.tile.ShotTile",
+    "com.zenkai.recorder.ui.MainActivity",
+    "com.zenkai.recorder.LauncherZenkaiDark",
+    "com.zenkai.recorder.LauncherZenkaiLight",
+    "com.zenkai.recorder.LauncherZenkaiAdaptive",
+    "com.zenkai.recorder.tile.RecordTile",
+    "com.zenkai.recorder.tile.ShotTile",
     "androidx.profileinstaller.ProfileInstallReceiver",
 }
 if mode == "debug":
     allowed_exported.add("androidx.compose.ui.tooling.PreviewActivity")
 
 must_not_export = {
-    "com.srrecorder.app.rec.ProjectionActivity",
-    "com.srrecorder.app.rec.CaptureService",
-    "com.srrecorder.app.rec.BubbleService",
-    "com.srrecorder.app.rec.DoneReceiver",
+    "com.zenkai.recorder.rec.ProjectionActivity",
+    "com.zenkai.recorder.rec.CaptureService",
+    "com.zenkai.recorder.rec.BubbleService",
+    "com.zenkai.recorder.rec.DoneReceiver",
     "androidx.core.content.FileProvider",
 }
 
@@ -233,7 +224,7 @@ seen_names = set()
 for c in components:
     name = c["attrs"].get("name", "")
     if name.startswith("."):
-        name = "com.srrecorder.app" + name
+        name = "com.zenkai.recorder" + name
     seen_names.add(name)
     exported = c["attrs"].get("exported") == "true"
     perm = c["attrs"].get("permission", "")
@@ -241,14 +232,14 @@ for c in components:
         fail(f"Internal component {name} MUST NOT be exported")
     if exported and name not in allowed_exported:
         fail(f"Unexpected exported {c['tag']} in manifest: {name}")
-    if name in ("com.srrecorder.app.tile.RecordTile", "com.srrecorder.app.tile.ShotTile"):
+    if name in ("com.zenkai.recorder.tile.RecordTile", "com.zenkai.recorder.tile.ShotTile"):
         if perm != "android.permission.BIND_QUICK_SETTINGS_TILE":
             fail(f"Tile {name} missing BIND_QUICK_SETTINGS_TILE permission guard")
     if name == "androidx.profileinstaller.ProfileInstallReceiver" and exported:
         if perm != "android.permission.DUMP":
             fail(f"ProfileInstallReceiver missing android.permission.DUMP guard (got '{perm}')")
 
-for req_comp in ("com.srrecorder.app.ui.MainActivity", "com.srrecorder.app.rec.CaptureService", "com.srrecorder.app.rec.ProjectionActivity"):
+for req_comp in ("com.zenkai.recorder.ui.MainActivity", "com.zenkai.recorder.rec.CaptureService", "com.zenkai.recorder.rec.ProjectionActivity"):
     if req_comp not in seen_names:
         fail(f"Required core component missing from manifest: {req_comp}")
 
