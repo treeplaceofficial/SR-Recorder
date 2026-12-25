@@ -7,4 +7,5 @@
     <external-path name="shared_pictures" path="Pictures/Zenkai/"/>
     <external-path name="shared_music" path="Music/Zenkai/"/>
     <cache-path name="share" path="share/"/>
+    <cache-path name="updates" path="updates/"/>
 </paths>

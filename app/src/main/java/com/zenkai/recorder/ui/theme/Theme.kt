@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 /** Zenkai signature crimson matching the app icon; kept aliased as Blue for existing callers. */
 val ZenkaiCrimson = Color(0xFFE5252A)
 val Blue = ZenkaiCrimson
+/** Semantic success color for granted permissions, healthy background checks, and verified updates. */
+val ZenkaiSuccess = Color(0xFF30D158)
 
 /** Shared shape and border tokens for Zenkai cards and surfaces. */
 object ZenkaiTokens {

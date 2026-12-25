@@ -32,10 +32,10 @@ for p in "${patterns[@]}"; do
   fi
 done
 
-# 3. The app must never ask for network access in its sources.
-net="$(git grep -n -E 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE)' -- '*.xml' | grep -v 'tools:node="remove"' || true)"
+# 3. Background network-state/Wi-Fi permissions remain forbidden (INTERNET is allowed strictly for manual GitHub updates).
+net="$(git grep -n -E 'android\.permission\.(ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|QUERY_ALL_PACKAGES)' -- '*.xml' | grep -v 'tools:node="remove"' || true)"
 if [[ -n "$net" ]]; then
-  echo "ERROR: network permission declared in a manifest:" >&2
+  echo "ERROR: forbidden permission declared in a manifest:" >&2
   echo "$net" | sed 's/^/  /' >&2
   fail=1
 fi
