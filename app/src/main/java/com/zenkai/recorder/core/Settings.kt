@@ -121,7 +121,7 @@ data class Prefs(
     val icon: Int = 2,                // the app icon: 0 classic, 1 tonal, 2 AMOLED, 3 neon, 4 mint
     val testSig: String = "",         // what the encoder test measured: device, encoder, size, rate
     val testFps: Int = 0,             // frames a second the encoder kept up with (0 = not tested)
-    val bubbleShow: Int = 1,  // the magic button while recording: 0 never, 1 only when it does not get into the video, 2 always
+    val bubbleShow: Int = 2,  // the floating island while recording: 0 never, 1 only when it does not get into the video, 2 always
     val hzSeen: Int = 0,  // the screen's rate measured on this phone, when it is more than Android tells; 0 = not
     val rungSig: String = "",  // for which settings and system the encoder needed a lower rung
     val rungAt: Int = 0,  // that rung (Ladder)

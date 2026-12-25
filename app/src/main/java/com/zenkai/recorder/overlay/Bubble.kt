@@ -43,10 +43,12 @@ class Bubble private constructor(
     class Btn(val icon: Int, val desc: Int, val bg: Int, val action: () -> Unit)
 
     companion object {
-        private const val BG = 0xFA040507.toInt()
-        private const val RIM = 0x2EFFFFFF
+        private const val BG = 0xF50B0C10.toInt()
+        private const val RIM = 0x24FFFFFF
         private const val KEY = 0x33FFFFFF
-        private const val RED = 0xFFFF5A52.toInt()
+        private const val RED = 0xFFE5484D.toInt()
+        private const val RED_TEXT = 0xFFFF6B6B.toInt()
+        private const val AMBER = 0xFFE0A84B.toInt()
 
         fun recording(ctx: Context, p: Prefs, svc: Context): Bubble {
             fun send(a: String) = CaptureService.send(svc, a)
@@ -58,7 +60,7 @@ class Bubble private constructor(
             return Bubble(ctx, p, buttons = { emptyList() }, card = svc, label = {
                 val s = Rec.state.value
                 when {
-                    s.finalizing -> "…"
+                    s.finalizing -> ctx.getString(R.string.saving)
                     p.islandShow == 1 -> "REC"
                     p.islandShow == 2 && s.fps >= 0 -> "${s.fps} FPS"
                     p.islandShow == 3 -> com.zenkai.recorder.ui.fmtSize(ctx, s.bytes).replace(" ", "")
@@ -90,10 +92,11 @@ class Bubble private constructor(
         minimumWidth = d(36f)
     }
     private val dot = View(ctx).apply { background = Overlay.oval(RED) }
+    private val wave = WaveView(ctx, bars = 6)
     private val dotGap = View(ctx)
     private val text = TextView(ctx).apply {
-        setTextColor(Color.WHITE)
-        textSize = 14f * k
+        setTextColor(RED_TEXT)
+        textSize = 13.5f * k
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         fontFeatureSettings = "tnum"
         isSingleLine = true
@@ -108,7 +111,14 @@ class Bubble private constructor(
     }
     private val lp = Overlay.params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
     private var expanded = false
-    private val card: Panel? = card?.let { Panel(ctx, it) { expanded = false; root.visibility = View.VISIBLE; wake() } }
+    private val card: Panel? = card?.let {
+        Panel(
+            ctx = ctx,
+            svc = it,
+            onHideIsland = { hide() },
+            closed = { expanded = false; if (shown) { root.visibility = View.VISIBLE; wake() } },
+        )
+    }
     private var shown = false
     private var lastTouch = System.currentTimeMillis()
     private var blink = false
@@ -118,9 +128,9 @@ class Bubble private constructor(
 
     init {
         if (label != null) {
-            pill.setPadding(d(12f), 0, d(13f), 0)
-            pill.addView(dot, LinearLayout.LayoutParams(d(9f), d(9f)))
-            pill.addView(dotGap, LinearLayout.LayoutParams(d(9f), 1))
+            pill.setPadding(d(14f), 0, d(14f), 0)
+            pill.addView(wave, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            pill.addView(dotGap, LinearLayout.LayoutParams(d(10f), 1))
             pill.addView(text)
         } else if (gestures != null) {
             pill.addView(dot, LinearLayout.LayoutParams(d(13f), d(13f)))
@@ -130,7 +140,7 @@ class Bubble private constructor(
             pill.addView(icon, LinearLayout.LayoutParams(d(22f), d(22f)))
             pill.minimumWidth = d(40f); pill.minimumHeight = d(40f)
         }
-        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(34f)))
+        root.addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, d(36f)))
         if (gestures != null) dot.background = Overlay.oval(RED)
         root.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = d(6f) })
         touch()
@@ -140,8 +150,23 @@ class Bubble private constructor(
         override fun run() {
             if (!shown) return
             val s = Rec.state.value
-            label?.let { text.text = it() }
-            if (label != null || gestures != null) {
+            val paused = s.phase == Phase.PAUSED
+            val fin = s.finalizing
+            label?.let {
+                text.text = it()
+                text.setTextColor(when {
+                    fin -> Color.WHITE
+                    paused -> AMBER
+                    else -> RED_TEXT
+                })
+                wave.barColor = when {
+                    fin -> Color.WHITE
+                    paused -> AMBER
+                    else -> RED
+                }
+                wave.setActive(!paused && !fin && !expanded)
+            }
+            if (gestures != null) {
                 blink = !blink
                 dot.alpha = when (s.phase) {
                     Phase.RECORDING -> if (blink) 1f else 0.42f

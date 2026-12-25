@@ -806,4 +806,8 @@
     <string name="p_mic_desc">Captures voice and app audio while recording.</string>
     <string name="p_cam_desc">Shows the optional facecam overlay while recording.</string>
     <string name="p_overlay_desc">Displays the floating button, camera and drawing over other apps.</string>
+    <string name="island_active">Active</string>
+    <string name="island_stop_confirm">Stop?</string>
+    <string name="island_hide">Hide island</string>
+    <string name="island_hidden_toast">Island hidden — recording continues in the notification</string>
 </resources>
