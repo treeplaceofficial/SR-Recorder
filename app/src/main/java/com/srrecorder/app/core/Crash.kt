@@ -20,7 +20,7 @@ object Crash {
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             runCatching {
-                val head = "SR Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), " +
+                val head = "Zenkai ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), " +
                     "${Build.MANUFACTURER} ${Build.MODEL}, thread ${t.name}\n"
                 file(ctx).writeText(head + Scrub.text(e.stackTraceToString().take(12_000)))
             }
@@ -32,7 +32,7 @@ object Crash {
     fun note(ctx: Context, where: String, e: Throwable) {
         runCatching {
             File(ctx.filesDir, "last_error.txt").writeText(
-                "SR Recorder ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.SDK_INT}, ${Build.MANUFACTURER} ${Build.MODEL}\n$where\n" + Scrub.text(e.stackTraceToString().take(8000))
+                "Zenkai ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.SDK_INT}, ${Build.MANUFACTURER} ${Build.MODEL}\n$where\n" + Scrub.text(e.stackTraceToString().take(8000))
             )
         }
     }
@@ -51,7 +51,7 @@ object Crash {
                     a.startActivity(
                         Intent.createChooser(
                             Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, "SR Recorder crash").putExtra(Intent.EXTRA_TEXT, text), null
+                                .putExtra(Intent.EXTRA_SUBJECT, "Zenkai crash").putExtra(Intent.EXTRA_TEXT, text), null
                         )
                     )
                 }

@@ -80,6 +80,7 @@ private fun outside(ctx: android.content.Context, uri: Uri): Item {
 @Composable
 fun TrimScreen(onTrim: (Item, Boolean) -> Unit) {
     val ctx = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val videos by Lib.videos.collectAsState()
     val loaded by Lib.loaded.collectAsState()
@@ -108,11 +109,12 @@ fun TrimScreen(onTrim: (Item, Boolean) -> Unit) {
                 Column {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                         if (!joining) {
+                            val btnShape = RoundedCornerShape(com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius)
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                                Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = btnShape) {
                                     Icon(Icons.Outlined.ContentCut, null); Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.add_video))
                                 }
-                                FilledTonalButton(onClick = { joining = true; order.clear() }, enabled = videos.size >= 2, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                                FilledTonalButton(onClick = { joining = true; order.clear() }, enabled = videos.size >= 2, modifier = Modifier.fillMaxWidth().height(50.dp), shape = btnShape) {
                                     Icon(Icons.Outlined.CallMerge, null); Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.join_long))
                                 }
                             }
@@ -155,7 +157,7 @@ fun TrimScreen(onTrim: (Item, Boolean) -> Unit) {
                                 joining = false; order.clear(); Lib.refresh(ctx)
                             } else {
                                 val e = r.exceptionOrNull()
-                                Toast.makeText(ctx, if (e is Merger.Mismatch) ctx.getString(R.string.join_mismatch) else ctx.getString(R.string.err_join, e?.message ?: ""), Toast.LENGTH_LONG).show()
+                                Toast.makeText(ctx, if (e is Merger.Mismatch) res.getString(R.string.join_mismatch) else res.getString(R.string.err_join, e?.message ?: ""), Toast.LENGTH_LONG).show()
                             }
                         }
                     },

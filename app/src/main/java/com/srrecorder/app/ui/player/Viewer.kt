@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
@@ -108,6 +109,7 @@ fun Viewer(item: Item, trim: Boolean = false, outside: Boolean = false, onClose:
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
             Text(item.name, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (!outside) {
+                IconButton(onClick = { Actions.openWith(ctx, item) }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.open_with), tint = Color.White) }
                 IconButton(onClick = { Actions.share(ctx, item) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share), tint = Color.White) }
                 IconButton(onClick = { info = true }) { Icon(Icons.Outlined.Info, stringResource(R.string.info), tint = Color.White) }
                 IconButton(onClick = { renaming = true }) { Icon(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.rename), tint = Color.White) }
@@ -222,7 +224,7 @@ private fun VideoPart(item: Item, startTrim: Boolean, modifier: Modifier = Modif
             factory = { c -> PlayerView(c).apply { this.player = player; setShowNextButton(false); setShowPreviousButton(false); setBackgroundColor(android.graphics.Color.BLACK) } },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius, topEnd = com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp)) {
                 AnimatedVisibility(trimming, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column {

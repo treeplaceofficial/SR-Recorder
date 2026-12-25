@@ -98,9 +98,10 @@ fun ShotsScreen(onOpen: (Item) -> Unit) {
             }
             items(shots, key = { it.uri.toString() }) { item ->
                 val on = item.uri in picked
+                val tileShape = RoundedCornerShape(12.dp)
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(0.6f).clip(RoundedCornerShape(14.dp))
-                        .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)) else Modifier)
+                    Modifier.fillMaxWidth().aspectRatio(0.6f).clip(tileShape)
+                        .border(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), tileShape)
                         .combinedClickable(
                             onClick = { if (choosing) { if (on) picked.remove(item.uri) else picked.add(item.uri) } else onOpen(item) },
                             onLongClick = { if (on) picked.remove(item.uri) else picked.add(item.uri) },

@@ -10,8 +10,9 @@
 <p align="center">
   <b><a href="../../releases/latest">Скачать APK</a></b> ·
   <a href="CHANGELOG.md">История версий</a> ·
-  <a href="#архитектура">Архитектура</a> ·
-  <a href="#установка-и-проверка-подписи">Установка и SHA-256</a>
+  <a href="docs/ARCHITECTURE.md">Архитектура</a> ·
+  <a href="docs/TESTING.md">Тестирование</a> ·
+  <a href="SECURITY.md">Безопасность и SHA-256</a>
 </p>
 
 ---
