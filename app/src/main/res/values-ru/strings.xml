@@ -816,4 +816,11 @@
     <string name="bg_state_off">Выключено — нажмите, чтобы включить</string>
     <string name="bg_state_tip">Рекомендация</string>
     <string name="fw_path_only">В английском меню: %1$s\nПоиск в настройках: %2$s</string>
+    <string name="upd_row_current">Текущая версия</string>
+    <string name="upd_row_date">Дата релиза</string>
+    <string name="upd_open_release_page">Страница релиза на GitHub</string>
+    <string name="upd_uptodate_desc">Вы используете последнюю стабильную версию приложения.</string>
+    <string name="upd_badge_manual">Ручная проверка</string>
+    <string name="upd_badge_ready">Готово к установке</string>
+    <string name="upd_badge_error">Ошибка проверки</string>
 </resources>
