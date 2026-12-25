@@ -54,7 +54,7 @@ find_build_tool() {
 AAPT2="$(find_build_tool aapt2)"
 APKSIGNER="$(find_build_tool apksigner)"
 
-echo "=== SR Recorder APK Verification Gate ==="
+echo "=== Zenkai APK Verification Gate ==="
 echo "Mode:      $MODE"
 echo "APK:       $APK"
 echo "Size:      $(stat -c%s "$APK" 2>/dev/null || stat -f%z "$APK") bytes"
@@ -202,6 +202,9 @@ if cur is not None:
 
 allowed_exported = {
     "com.srrecorder.app.ui.MainActivity",
+    "com.srrecorder.app.LauncherZenkaiDark",
+    "com.srrecorder.app.LauncherZenkaiLight",
+    "com.srrecorder.app.LauncherZenkaiAdaptive",
     "com.srrecorder.app.LauncherSrDark",
     "com.srrecorder.app.LauncherSrLight",
     "com.srrecorder.app.LauncherSrAdaptive",

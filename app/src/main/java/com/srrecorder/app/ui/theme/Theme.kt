@@ -24,8 +24,8 @@ val Blue = ZenkaiCrimson
 
 /** Shared shape and border tokens for Zenkai cards and surfaces. */
 object ZenkaiTokens {
-    val CardRadius = 20.dp
-    val PillRadius = 24.dp
+    val CardRadius = 16.dp
+    val PillRadius = 20.dp
     val Hairline = 1.dp
 }
 

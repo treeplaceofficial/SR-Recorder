@@ -60,11 +60,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MicOff
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
@@ -221,14 +216,16 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
             AnimatedVisibility(s.busy && s.phase != Phase.SHOOTING, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Live(s)
             }
-            AnimatedVisibility(!s.busy, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Strip(p, resumed, onSettings)
-            }
         }
 
         LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (!s.busy) {
+                item(key = "preflight", span = { GridItemSpan(maxLineSpan) }) {
+                    Strip(p, resumed, onSettings)
+                }
+            }
             item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if ((p.bubbleShow > 0 || p.cam || p.quickBubble) && !canOverlay) Hint(stringResource(R.string.hint_overlay), stringResource(R.string.allow), { openOverlaySettings(ctx) })
                     if (s.audioNote != 0 && s.phase == Phase.IDLE) Hint(stringResource(when (s.audioNote) {
                         AudioCapture.NOTE_NO_INNER -> R.string.note_no_inner
@@ -237,7 +234,6 @@ fun VideosScreen(onOpen: (Item, Boolean) -> Unit, onSettings: () -> Unit) {
                     }), stringResource(R.string.close), { Rec.set(null) { st -> st.copy(audioNote = 0) } })
                     s.error?.let { if (s.phase == Phase.IDLE) Hint(it, stringResource(R.string.close), { Rec.set(null) { st -> st.copy(error = null) } }) }
                     if (!canRead && Build.VERSION.SDK_INT >= 29 && loaded && videos.isEmpty()) Hint(stringResource(R.string.hint_read), stringResource(R.string.allow), { askRead.launch(readPerms()) })
-                    Spacer(Modifier.height(4.dp))
                 }
             }
             if (loaded && videos.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.VideoLibrary, stringResource(R.string.empty_videos), stringResource(R.string.empty_videos_hint)) }
@@ -277,138 +273,54 @@ fun Empty(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, 
     }
 }
 
-/** Zenkai Hero Preflight card (viewfinder, bold FPS, storage bar) + 4 quick-toggle tiles. */
+/** Compact, strict recording summary card — taps through to Settings. */
 @Composable
 private fun Strip(p: Prefs, resumed: Int, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val plan = remember(p, resumed) { plan(ctx, p) }
     val free = remember(resumed, Lib.videos.collectAsState().value.size) { Storage.free() }
-    val total = remember(resumed) { Storage.total() }
-    val freeRatio = if (total > 0L) (free.toFloat() / total.toFloat()).coerceIn(0.04f, 1f) else 0.5f
     val mb = String.format(java.util.Locale.US, "%.0f", plan.videoBps / 1e6).let { if (it == "0") "<1" else it }
     val left = if (plan.bytesPerSecond > 0) free / plan.bytesPerSecond else 0L
-    val cardShape = RoundedCornerShape(com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius)
-    val crimson = MaterialTheme.colorScheme.primary
-    val accentBg = androidx.compose.ui.graphics.Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.surfaceContainerHigh,
-            MaterialTheme.colorScheme.surfaceContainer,
-            crimson.copy(alpha = 0.14f),
-        )
-    )
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(
-            onClick = onSettings,
-            shape = cardShape,
-            color = Color.Transparent,
-            border = androidx.compose.foundation.BorderStroke(com.srrecorder.app.ui.theme.ZenkaiTokens.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-            modifier = Modifier.fillMaxWidth().clip(cardShape).background(accentBg),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    com.srrecorder.app.ui.Viewfinder(plan.w, plan.h, 54.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                "${plan.fps}",
-                                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFeatureSettings = "tnum"),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "FPS",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = crimson,
-                                modifier = Modifier.padding(bottom = 4.dp),
-                            )
-                        }
-                        Text(
-                            "${plan.w}×${plan.h} · ${com.srrecorder.app.ui.codecName(plan.q.mime)} · ${stringResource(R.string.mbps_s, mb)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
+    val sound = stringResource(when (p.audio) {
+        Prefs.AUDIO_NONE -> R.string.audio_none
+        Prefs.AUDIO_MIC -> R.string.audio_mic
+        Prefs.AUDIO_INNER -> R.string.audio_inner
+        else -> R.string.audio_both
+    }).lowercase()
+    Surface(
+        onClick = onSettings,
+        shape = RoundedCornerShape(com.srrecorder.app.ui.theme.ZenkaiTokens.CardRadius),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(com.srrecorder.app.ui.theme.ZenkaiTokens.Hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.srrecorder.app.ui.Viewfinder(plan.w, plan.h, 40.dp)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${plan.w}×${plan.h}, ${plan.fps} FPS",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${com.srrecorder.app.ui.codecName(plan.q.mime)}, ${stringResource(R.string.mbps_s, mb)}, $sound",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     stringResource(R.string.free_for, fmtSize(ctx, free), fmtHours(ctx, left)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                    Box(Modifier.fillMaxWidth(freeRatio).height(5.dp).clip(CircleShape).background(crimson))
-                }
             }
-        }
-        val innerOn = p.needsInner
-        val micOn = p.needsMic
-        val camOn = p.cam
-        val islandOn = p.bubbleShow > 0
-        fun toggleAudio(toggleInner: Boolean) {
-            val nextInner = if (toggleInner) !innerOn else innerOn
-            val nextMic = if (!toggleInner) !micOn else micOn
-            val nextAudio = when {
-                nextInner && nextMic -> Prefs.AUDIO_BOTH
-                nextInner -> Prefs.AUDIO_INNER
-                nextMic -> Prefs.AUDIO_MIC
-                else -> Prefs.AUDIO_NONE
-            }
-            save { it.copy(audio = nextAudio) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickTile(
-                icon = if (innerOn) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                label = stringResource(R.string.qt_sound),
-                active = innerOn,
-                modifier = Modifier.weight(1f),
-            ) { toggleAudio(toggleInner = true) }
-            QuickTile(
-                icon = if (micOn) Icons.Rounded.Mic else Icons.Rounded.MicOff,
-                label = stringResource(R.string.qt_mic),
-                active = micOn,
-                modifier = Modifier.weight(1f),
-            ) { toggleAudio(toggleInner = false) }
-            QuickTile(
-                icon = Icons.Outlined.Videocam,
-                label = stringResource(R.string.qt_cam),
-                active = camOn,
-                modifier = Modifier.weight(1f),
-            ) { save { it.copy(cam = !it.cam) } }
-            QuickTile(
-                icon = Icons.Rounded.RadioButtonChecked,
-                label = stringResource(R.string.qt_island),
-                active = islandOn,
-                modifier = Modifier.weight(1f),
-            ) { save { it.copy(bubbleShow = if (it.bubbleShow > 0) 0 else 2) } }
-        }
-    }
-}
-
-@Composable
-private fun QuickTile(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val bg = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer
-    val fg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    val border = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = bg,
-        border = androidx.compose.foundation.BorderStroke(com.srrecorder.app.ui.theme.ZenkaiTokens.Hairline, border),
-        modifier = modifier.height(66.dp),
-    ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, label, tint = fg, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
