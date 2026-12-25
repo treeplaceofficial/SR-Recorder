@@ -1247,18 +1247,48 @@ class CaptureService : LifecycleService() {
             .addAction(R.drawable.ic_stop, getString(R.string.stop), act(ACTION_STOP, 1))
             .build()
 
+    private fun islandBadge(paused: Boolean): android.graphics.Bitmap {
+        val sz = 96
+        val bmp = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        // Sleek obsidian circular badge matching HyperOS / ColorOS dark-glass island aesthetic.
+        paint.color = 0xFF141519.toInt()
+        c.drawCircle(sz / 2f, sz / 2f, sz / 2f - 2f, paint)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 2.5f
+        paint.color = 0x33FFFFFF
+        c.drawCircle(sz / 2f, sz / 2f, sz / 2f - 3f, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        if (paused) {
+            paint.color = 0xFFFFFFFF.toInt()
+            val barW = 10f
+            val barH = 32f
+            val top = (sz - barH) / 2f
+            c.drawRoundRect(sz / 2f - 14f, top, sz / 2f - 14f + barW, top + barH, 4f, 4f, paint)
+            c.drawRoundRect(sz / 2f + 4f, top, sz / 2f + 4f + barW, top + barH, 4f, 4f, paint)
+        } else {
+            paint.color = 0x38FF5A52
+            c.drawCircle(sz / 2f, sz / 2f, 24f, paint)
+            paint.color = 0xFFFF5A52.toInt()
+            c.drawCircle(sz / 2f, sz / 2f, 15f, paint)
+        }
+        return bmp
+    }
+
     private fun recNotification(): Notification {
         val s = Rec.state.value
         val paused = s.phase == Phase.PAUSED
         val b = NotificationCompat.Builder(this, App.CH_REC)
             .setSmallIcon(if (paused) R.drawable.ic_pause else R.drawable.ic_dot)
+            .setLargeIcon(islandBadge(paused))
             .setContentTitle(getString(if (paused) R.string.n_paused else R.string.n_recording))
             .setContentText(when {
                 paused -> getString(R.string.n_paused_text, Rec.clock(s.elapsed()))
                 s.hidden -> getString(R.string.app_hidden)
                 s.micBusy -> getString(when (s.micWhy) { 2 -> R.string.mic_call; 3 -> R.string.mic_switched; else -> R.string.mic_busy_short })
                 s.hot -> getString(R.string.hot_short)
-                s.w > 0 -> "${s.w}×${s.h} · " + (if (s.fps >= 0) getString(R.string.fps_real, s.fps, s.fpsChosen) + (if (s.repeats >= 0) " · " + getString(R.string.fps_repeats, s.repeats) else "") else "${s.fpsChosen} FPS") + " · ${s.codec}"
+                s.w > 0 -> "${s.w}×${s.h} · " + (if (s.fps >= 0) "${s.fps}/${s.fpsChosen} FPS" else "${s.fpsChosen} FPS") + " · ${s.codec}"
                 else -> getString(R.string.n_recording_text)
             })
             .setOngoing(true)
@@ -1271,7 +1301,7 @@ class CaptureService : LifecycleService() {
             .setShowWhen(!paused) // on pause the time stands: it is in the text
             .setWhen(System.currentTimeMillis() - s.elapsed())
             .setUsesChronometer(!paused)
-            .setColor(0xFFFF3B30.toInt())
+            .setColor(0xFFE53935.toInt())
         if (p.island) {
             // A Live Update: a chip by the clock, the island on Xiaomi, Fluid Cloud on OPPO, Now Bar on Samsung.
             b.setRequestPromotedOngoing(true)
@@ -1288,8 +1318,8 @@ class CaptureService : LifecycleService() {
             if (paused) b.addAction(R.drawable.ic_play, getString(R.string.resume), act(ACTION_RESUME, 2))
             else b.addAction(R.drawable.ic_pause, getString(R.string.pause), act(ACTION_PAUSE, 3))
         }
-        b.addAction(R.drawable.ic_stop, getString(R.string.stop), act(ACTION_STOP, 1))
         b.addAction(R.drawable.ic_shot, getString(R.string.screenshot), act(ACTION_SHOT, 4))
+        b.addAction(R.drawable.ic_stop, getString(R.string.stop), act(ACTION_STOP, 1))
         return b.build()
     }
 
