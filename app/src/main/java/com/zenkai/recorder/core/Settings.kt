@@ -67,9 +67,9 @@ data class Prefs(
     // drawing
     val penColor: Int = 0xFFFF3B30.toInt(),
     val penWidth: Int = 8,
-    // floating button / Dynamic Island place (fractions of the screen; portrait defaults to top-center island)
-    val bubbleX: Float = 0.5f,
-    val bubbleY: Float = 0f,
+    // floating control capsule place (fractions of the screen; clean side-edge docking)
+    val bubbleX: Float = 1f,
+    val bubbleY: Float = 0.28f,
     val camX: Float = 0.05f,
     val camY: Float = 0.6f,
     // first run
