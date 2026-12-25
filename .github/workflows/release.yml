@@ -131,7 +131,23 @@ jobs:
         run: |
           v="${{ steps.ver.outputs.name }}"
           code="${{ steps.ver.outputs.code }}"
+          date_utc="$(date -u +%Y-%m-%d)"
+          sha="$(awk '{print $1}' "dist/Zenkai-$v.apk.sha256")"
+          notes=$(cat <<EOF
+          versionCode: $code
+          Дата выпуска / Release date: $date_utc
+          Поддержка Android: Android 10–17 (основной диапазон), минимальная Android 8.0 (API 26)
+          APK SHA-256: \`$sha\`
+
+          Подробный список изменений и исправлений: [CHANGELOG.md](https://github.com/treeplaceofficial/Zenkai/blob/main/CHANGELOG.md)
+
+          Известные ограничения платформы Android:
+          - Системный звук (\`AudioPlaybackCapture\`) доступен с Android 10+ и только для приложений, разрешающих захват.
+          - Защищённый DRM-контент (\`FLAG_SECURE\`) и системные звонки не записываются по ограничениям ОС.
+          - Системный островок (Live Updates) доступен с Android 16+.
+          EOF
+          )
           gh release create "${GITHUB_REF_NAME}" \
             "dist/Zenkai-$v.apk" "dist/Zenkai-$v.apk.sha256" \
             --draft --verify-tag --title "Zenkai $v" \
-            --notes "versionCode: $code" --generate-notes
+            --notes "$notes" --generate-notes

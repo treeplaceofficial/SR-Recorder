@@ -121,7 +121,7 @@
     <string name="dynamic">Цвета из обоев</string>
     <string name="dynamic_hint">Цвета приложения берутся из обоев (Material You). Выключено — синие</string>
     <string name="language">Язык</string>
-    <string name="language_hint">Русский или английский, выбирается в системе</string>
+    <string name="language_hint">Выбор языка приложения (20 встроенных языков)</string>
     <string name="granted">Разрешено</string>
     <string name="not_granted">Не разрешено — нажмите</string>
     <string name="p_notif">Уведомления</string>

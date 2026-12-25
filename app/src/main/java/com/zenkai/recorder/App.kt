@@ -17,6 +17,10 @@ class App : Application() {
     lateinit var settings: Settings
         private set
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(com.zenkai.recorder.core.LocaleHelper.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         app = this

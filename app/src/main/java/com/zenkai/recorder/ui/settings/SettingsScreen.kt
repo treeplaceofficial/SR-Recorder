@@ -701,9 +701,26 @@ private fun Look() {
         }
         if (Build.VERSION.SDK_INT >= 31) SwitchRow(Icons.Outlined.Palette, stringResource(R.string.dynamic), stringResource(R.string.dynamic_hint), p.dynamic) { v -> save { it.copy(dynamic = v) } }
         IconPicker(p)
-        if (Build.VERSION.SDK_INT >= 33) ItemRow(Icons.Outlined.Language, stringResource(R.string.language), stringResource(R.string.language_hint), onClick = {
-            openIntent(ctx, Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + ctx.packageName)))
-        })
+        val sysLangLabel = stringResource(R.string.theme_system)
+        val langOptions = remember(sysLangLabel) { listOf(sysLangLabel) + com.zenkai.recorder.core.LocaleHelper.SUPPORTED.map { it.nativeName } }
+        val savedTag = remember { com.zenkai.recorder.core.LocaleHelper.savedTag(ctx) }
+        val langIdx = remember(savedTag) {
+            val i = com.zenkai.recorder.core.LocaleHelper.SUPPORTED.indexOfFirst { it.tag == savedTag }
+            if (i >= 0) i + 1 else 0
+        }
+        ChoiceRow(
+            icon = Icons.Outlined.Language,
+            title = stringResource(R.string.language),
+            options = langOptions,
+            selected = langIdx,
+            sub = stringResource(R.string.language_hint),
+        ) { idx ->
+            val newTag = if (idx == 0) "" else com.zenkai.recorder.core.LocaleHelper.SUPPORTED[idx - 1].tag
+            if (newTag != savedTag) {
+                com.zenkai.recorder.core.LocaleHelper.setLanguage(ctx, newTag)
+                (ctx as? android.app.Activity)?.recreate()
+            }
+        }
     }
 }
 

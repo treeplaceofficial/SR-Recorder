@@ -1,0 +1,43 @@
+name: Bug Report
+description: Сообщить об ошибке или проблеме в Zenkai
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Версия Zenkai
+      placeholder: Например, 1.4.0 (сборка 10900)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Устройство и версия Android / прошивки
+      placeholder: Например, Xiaomi 15, Android 16 / HyperOS 3
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Описание проблемы
+      description: Что пошло не так и что вы ожидали увидеть?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: |
+        1. Открыть ...
+        2. Нажать ...
+        3. Результат ...
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Диагностический отчёт (Поддержка → Скопировать отчёт)
+      description: Приложите отчёт без личных данных, если возможно.
+    validations:
+      required: false

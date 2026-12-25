@@ -297,7 +297,7 @@ if errors:
     sys.exit(1)
 
 print(f"Package:   {pkg_name} v{ver_name} ({ver_code})")
-print(f"Perms:     {len(perms)} verified (0 network permissions)")
+print(f"Perms:     {len(perms)} verified (background network blocked; INTERNET strictly for manual GitHub updates)")
 print(f"ABIs:      {sorted(abi_libs.keys()) if abi_libs else ['universal-no-jni']}")
 if mode == "release-signed":
     print(f"Cert SHA256: {expected_cert} (V2+V3 verified)")
