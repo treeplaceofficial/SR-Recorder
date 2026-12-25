@@ -810,4 +810,9 @@
     <string name="island_stop_confirm">Stop?</string>
     <string name="island_hide">Hide island</string>
     <string name="island_hidden_toast">Island hidden — recording continues in the notification</string>
+    <string name="bg_summary_ok">Ready</string>
+    <string name="bg_state_on">Enabled</string>
+    <string name="bg_state_off">Disabled — tap to enable</string>
+    <string name="bg_state_tip">Recommended</string>
+    <string name="fw_path_only">In the menu: %1$s\nSearch settings for: %2$s</string>
 </resources>

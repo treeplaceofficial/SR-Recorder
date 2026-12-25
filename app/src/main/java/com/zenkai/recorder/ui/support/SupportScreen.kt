@@ -179,15 +179,18 @@ fun SupportScreen() {
                     warn = grantedCount < totalPerms,
                     chevron = true,
                 )
+                val oemStatuses = remember(resumed) { Phone.found.entry.rows.map { it to Phone.oemStatus(ctx, it.kind) } }
+                val oemNeedsFix = oemStatuses.any { it.second == false }
+                val bgAllGood = !bgWarning && !oemNeedsFix
                 ItemRow(
                     Icons.Outlined.BatterySaver,
                     stringResource(R.string.s_back),
                     stringResource(R.string.hub_bg_sub),
                     onClick = { bgDialog = true },
-                    value = stringResource(if (bgWarning) R.string.bg_summary_warn else R.string.bg_summary_check),
+                    value = stringResource(if (bgAllGood) R.string.bg_summary_ok else R.string.bg_summary_warn),
                     bad = bgStates.first,
-                    warn = !bgStates.first && (bgStates.third || Phone.found.entry.rows.isNotEmpty()),
-                    good = !bgWarning && Phone.found.entry.rows.isEmpty(),
+                    warn = !bgStates.first && !bgAllGood,
+                    good = bgAllGood,
                     chevron = true,
                 )
             }
@@ -265,6 +268,17 @@ fun SupportScreen() {
                     if (!openIntent(ctx, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) Phone.openApp(ctx)
                 })
                 for (r in Phone.found.entry.rows) {
+                    val status = remember(resumed, r.kind) { Phone.oemStatus(ctx, r.kind) }
+                    val statusLabel = when (status) {
+                        true -> stringResource(R.string.bg_state_on)
+                        false -> stringResource(R.string.bg_state_off)
+                        null -> if (r.kind == Firmware.Kind.RECENTS) stringResource(R.string.bg_state_tip) else stringResource(R.string.check_manually)
+                    }
+                    val subText = when (status) {
+                        true -> null
+                        false -> Phone.pathHint(ctx, r)
+                        null -> Phone.where(ctx, r)
+                    }
                     ItemRow(
                         icon = when (r.kind) {
                             Firmware.Kind.BATTERY -> Icons.Outlined.BatterySaver
@@ -273,9 +287,10 @@ fun SupportScreen() {
                             else -> Icons.Outlined.RestartAlt
                         },
                         title = Phone.title(ctx, r.kind),
-                        sub = Phone.where(ctx, r),
-                        value = stringResource(R.string.check_manually),
-                        warn = true,
+                        sub = subText,
+                        value = statusLabel,
+                        good = status == true,
+                        warn = status == false,
                         onClick = if (r.kind == Firmware.Kind.RECENTS) null else ({ Phone.open(ctx, r) }),
                     )
                 }
