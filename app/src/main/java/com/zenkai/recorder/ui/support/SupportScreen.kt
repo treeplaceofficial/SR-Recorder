@@ -107,73 +107,182 @@ fun SupportScreen() {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var diag by remember { mutableStateOf(false) }
     var updates by remember { mutableStateOf(false) }
+    var permsDialog by remember { mutableStateOf(false) }
+    var bgDialog by remember { mutableStateOf(false) }
     val iconNow = com.zenkai.recorder.ui.prefs().icon
     val icon = remember(iconNow) { com.zenkai.recorder.ui.AppIcon.bitmap(ctx, iconNow, 192)?.asImageBitmap() }
+    val versionCode = remember { com.zenkai.recorder.update.ApkVerifier.installedVersionCode(ctx) }
+
+    fun has(perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+    @Suppress("UNUSED_EXPRESSION") resumed
+    val permStates = buildList {
+        if (Build.VERSION.SDK_INT >= 33) add(Triple(R.string.p_notif, R.string.p_notif_desc, has(Manifest.permission.POST_NOTIFICATIONS)))
+        add(Triple(R.string.p_mic, R.string.p_mic_desc, has(Manifest.permission.RECORD_AUDIO)))
+        add(Triple(R.string.p_cam, R.string.p_cam_desc, has(Manifest.permission.CAMERA)))
+        add(Triple(R.string.p_overlay, R.string.p_overlay_desc, Overlay.can(ctx)))
+    }
+    val grantedCount = permStates.count { it.third }
+    val totalPerms = permStates.size
+    val bgStates = remember(resumed) { Triple(Phone.restricted(ctx), Phone.freed(ctx), Phone.powerSave(ctx)) }
+    val bgWarning = bgStates.first || bgStates.third
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.support))
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 20.dp, top = 8.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                icon?.let { Image(it, null, Modifier.size(72.dp).clip(RoundedCornerShape(com.zenkai.recorder.ui.theme.ZenkaiTokens.CardRadius))) }
-                Column(Modifier.padding(start = 20.dp)) {
-                    Text(stringResource(R.string.app_title), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.version_n, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)
-                    // A long press shows what people with other phones are told (and the trial failures).
-                    Text(Phone.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.combinedClickable(onLongClickLabel = stringResource(R.string.fw_list), onLongClick = { firmwares = true }) {}.padding(vertical = 4.dp))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                icon?.let { Image(it, null, Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))) }
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(stringResource(R.string.app_title), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        stringResource(R.string.version_build, BuildConfig.VERSION_NAME, versionCode),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // A long press shows firmware list and failure trials.
+                    Text(
+                        "Android ${Build.VERSION.RELEASE} · ${Phone.found.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.combinedClickable(onLongClickLabel = stringResource(R.string.fw_list), onLongClick = { firmwares = true }) {}.padding(vertical = 2.dp),
+                    )
                 }
             }
-            Group {
-                ItemRow(androidx.compose.material.icons.Icons.Outlined.SystemUpdate, stringResource(R.string.updates_title), stringResource(R.string.updates_sub), onClick = { updates = true })
-                ItemRow(Icons.Outlined.AutoAwesome, stringResource(R.string.features), stringResource(R.string.features_sub), onClick = { changes = true })
-                ItemRow(Icons.Outlined.Share, stringResource(R.string.share_app), null, onClick = { shareApp(ctx) })
-                ItemRow(Icons.Outlined.PrivacyTip, stringResource(R.string.privacy), stringResource(R.string.privacy_sub), onClick = { privacy = true })
-            }
-            Header(stringResource(R.string.s_access))
-            fun has(perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
-            @Suppress("UNUSED_EXPRESSION") resumed
-            val yes = stringResource(R.string.granted)
-            val no = stringResource(R.string.not_granted)
-            Group {
-                if (Build.VERSION.SDK_INT >= 33) {
-                    val ok = has(Manifest.permission.POST_NOTIFICATIONS)
-                    ItemRow(Icons.Outlined.Notifications, stringResource(R.string.p_notif), null, onClick = { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }, value = if (ok) yes else no, bad = !ok, good = ok)
-                }
-                val micOk = has(Manifest.permission.RECORD_AUDIO)
-                ItemRow(Icons.Outlined.Mic, stringResource(R.string.p_mic), null, onClick = { perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }, value = if (micOk) yes else no, good = micOk)
-                val camOk = has(Manifest.permission.CAMERA)
-                ItemRow(Icons.Outlined.PhotoCamera, stringResource(R.string.p_cam), null, onClick = { perms.launch(arrayOf(Manifest.permission.CAMERA)) }, value = if (camOk) yes else no, good = camOk)
-                val ovOk = Overlay.can(ctx)
-                ItemRow(Icons.Outlined.Layers, stringResource(R.string.p_overlay), null, onClick = { openOverlaySettings(ctx) }, value = if (ovOk) yes else no, good = ovOk)
-            }
-            Header(stringResource(R.string.s_back))
-            Group {
-                // What Android itself tells about work in the background.
-                val states = remember(resumed) { Triple(Phone.restricted(ctx), Phone.freed(ctx), Phone.powerSave(ctx)) }
-                if (Build.VERSION.SDK_INT >= 28) ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.st_bg), null, onClick = { Phone.openApp(ctx) }, value = stringResource(if (states.first) R.string.st_bg_no else R.string.st_bg_ok), bad = states.first, good = !states.first)
-                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_doze), null, value = stringResource(if (states.second) R.string.st_doze_ok else R.string.st_doze_no), good = states.second, onClick = {
-                    if (!openIntent(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) Phone.openApp(ctx)
-                })
-                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_save), null, value = stringResource(if (states.third) R.string.st_save_on else R.string.st_save_off), bad = states.third, good = !states.third, onClick = {
-                    if (!openIntent(ctx, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) Phone.openApp(ctx)
-                })
-                // What the maker's shell hides from apps: the person looks, the button leads there.
-                for (r in Phone.found.entry.rows) FirmwareRow(r) { Phone.open(ctx, r) }
-            }
+
+            // 1. Помощь (Section 9.2)
             Header(stringResource(R.string.h_help))
             Group {
-                ItemRow(Icons.Outlined.MonitorHeart, stringResource(R.string.diag), stringResource(R.string.diag_sub), onClick = { diag = true })
+                ItemRow(Icons.Outlined.MonitorHeart, stringResource(R.string.diag), stringResource(R.string.diag_sub), onClick = { diag = true }, chevron = true)
                 val last = remember(resumed) { Crash.lastError(ctx) }
-                ItemRow(Icons.Outlined.BugReport, stringResource(R.string.last_error), if (last != null) stringResource(R.string.last_error_hint) else stringResource(R.string.no_errors), enabled = last != null, onClick = { error = last })
+                ItemRow(
+                    Icons.Outlined.BugReport,
+                    stringResource(R.string.last_error),
+                    if (last != null) stringResource(R.string.last_error_hint) else stringResource(R.string.no_errors),
+                    enabled = last != null,
+                    onClick = { error = last },
+                    chevron = last != null,
+                )
                 ItemRow(Icons.Outlined.ContentCopy, stringResource(R.string.full_report), stringResource(R.string.full_report_sub), onClick = {
                     scope.launch { report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.zenkai.recorder.rec.Reports.full(ctx, com.zenkai.recorder.App.app.settings.now()) } }
                 })
-                ItemRow(Icons.Outlined.Restore, stringResource(R.string.reset), stringResource(R.string.reset_sub), onClick = { reset = true })
+            }
+
+            // 2. Доступы (Section 9.2, 9.3, 9.4)
+            Header(stringResource(R.string.s_access))
+            Group {
+                ItemRow(
+                    Icons.Outlined.Notifications,
+                    stringResource(R.string.hub_perms),
+                    stringResource(R.string.hub_perms_sub),
+                    onClick = { permsDialog = true },
+                    value = stringResource(R.string.perms_summary, grantedCount, totalPerms),
+                    good = grantedCount == totalPerms,
+                    warn = grantedCount < totalPerms,
+                    chevron = true,
+                )
+                ItemRow(
+                    Icons.Outlined.BatterySaver,
+                    stringResource(R.string.s_back),
+                    stringResource(R.string.hub_bg_sub),
+                    onClick = { bgDialog = true },
+                    value = stringResource(if (bgWarning) R.string.bg_summary_warn else R.string.bg_summary_check),
+                    bad = bgStates.first,
+                    warn = !bgStates.first && (bgStates.third || Phone.found.entry.rows.isNotEmpty()),
+                    good = !bgWarning && Phone.found.entry.rows.isEmpty(),
+                    chevron = true,
+                )
+            }
+
+            // 3. О приложении (Section 9.2)
+            Header(stringResource(R.string.hub_about))
+            Group {
+                ItemRow(Icons.Outlined.AutoAwesome, stringResource(R.string.features), stringResource(R.string.features_sub), onClick = { changes = true }, chevron = true)
+                ItemRow(Icons.Outlined.PrivacyTip, stringResource(R.string.privacy), stringResource(R.string.privacy_sub), onClick = { privacy = true }, chevron = true)
+                ItemRow(Icons.Outlined.Share, stringResource(R.string.share_app), null, onClick = { shareApp(ctx) })
+            }
+
+            // 4. Обновления (Section 9.2 & Section 10 — lower hub, before Reset)
+            Header(stringResource(R.string.updates_title))
+            Group {
+                ItemRow(
+                    Icons.Outlined.SystemUpdate,
+                    stringResource(R.string.updates_title),
+                    stringResource(R.string.updates_sub),
+                    value = stringResource(R.string.upd_hub_value, BuildConfig.VERSION_NAME),
+                    onClick = { updates = true },
+                    chevron = true,
+                )
+            }
+
+            // 5. Сброс (Section 9.2 — separate danger group at bottom)
+            Group {
+                ItemRow(
+                    Icons.Outlined.Restore,
+                    stringResource(R.string.reset),
+                    stringResource(R.string.reset_sub),
+                    onClick = { reset = true },
+                    danger = true,
+                )
             }
         }
     }
 
     if (updates) UpdateDialog { updates = false }
+
+    if (permsDialog) AlertDialog(
+        onDismissRequest = { permsDialog = false },
+        title = { Text(stringResource(R.string.hub_perms)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val yes = stringResource(R.string.granted)
+                val no = stringResource(R.string.not_granted)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    val ok = has(Manifest.permission.POST_NOTIFICATIONS)
+                    ItemRow(Icons.Outlined.Notifications, stringResource(R.string.p_notif), stringResource(R.string.p_notif_desc), onClick = { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }, value = if (ok) yes else no, bad = !ok, good = ok)
+                }
+                val micOk = has(Manifest.permission.RECORD_AUDIO)
+                ItemRow(Icons.Outlined.Mic, stringResource(R.string.p_mic), stringResource(R.string.p_mic_desc), onClick = { perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }, value = if (micOk) yes else no, warn = !micOk, good = micOk)
+                val camOk = has(Manifest.permission.CAMERA)
+                ItemRow(Icons.Outlined.PhotoCamera, stringResource(R.string.p_cam), stringResource(R.string.p_cam_desc), onClick = { perms.launch(arrayOf(Manifest.permission.CAMERA)) }, value = if (camOk) yes else no, good = camOk)
+                val ovOk = Overlay.can(ctx)
+                ItemRow(Icons.Outlined.Layers, stringResource(R.string.p_overlay), stringResource(R.string.p_overlay_desc), onClick = { openOverlaySettings(ctx) }, value = if (ovOk) yes else no, warn = !ovOk, good = ovOk)
+            }
+        },
+        confirmButton = { TextButton(onClick = { permsDialog = false }) { Text(stringResource(R.string.close)) } },
+    )
+
+    if (bgDialog) AlertDialog(
+        onDismissRequest = { bgDialog = false },
+        title = { Text(stringResource(R.string.s_back)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    ItemRow(Icons.Outlined.RestartAlt, stringResource(R.string.st_bg), null, onClick = { Phone.openApp(ctx) }, value = stringResource(if (bgStates.first) R.string.st_bg_no else R.string.st_bg_ok), bad = bgStates.first, good = !bgStates.first)
+                }
+                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_doze), null, value = stringResource(if (bgStates.second) R.string.st_doze_ok else R.string.st_doze_no), good = bgStates.second, warn = !bgStates.second, onClick = {
+                    if (!openIntent(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) Phone.openApp(ctx)
+                })
+                ItemRow(Icons.Outlined.BatterySaver, stringResource(R.string.st_save), null, value = stringResource(if (bgStates.third) R.string.st_save_on else R.string.st_save_off), bad = bgStates.third, good = !bgStates.third, onClick = {
+                    if (!openIntent(ctx, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))) Phone.openApp(ctx)
+                })
+                for (r in Phone.found.entry.rows) {
+                    ItemRow(
+                        icon = when (r.kind) {
+                            Firmware.Kind.BATTERY -> Icons.Outlined.BatterySaver
+                            Firmware.Kind.RECENTS -> Icons.Outlined.PushPin
+                            Firmware.Kind.POPUP -> Icons.Outlined.Layers
+                            else -> Icons.Outlined.RestartAlt
+                        },
+                        title = Phone.title(ctx, r.kind),
+                        sub = Phone.where(ctx, r),
+                        value = stringResource(R.string.check_manually),
+                        warn = true,
+                        onClick = if (r.kind == Firmware.Kind.RECENTS) null else ({ Phone.open(ctx, r) }),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { bgDialog = false }) { Text(stringResource(R.string.close)) } },
+    )
 
     if (changes) AlertDialog(
         onDismissRequest = { changes = false },

@@ -134,7 +134,7 @@ fun rowColor(): Color = LocalRow.current
 fun Header(text: String) {
     Text(
         text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 12.dp, bottom = 8.dp).semantics { heading() },
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 
@@ -144,9 +144,9 @@ fun Group(content: @Composable androidx.compose.foundation.layout.ColumnScope.()
     val shape = RoundedCornerShape(com.zenkai.recorder.ui.theme.ZenkaiTokens.CardRadius)
     androidx.compose.runtime.CompositionLocalProvider(LocalRow provides MaterialTheme.colorScheme.surfaceContainer) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                 .padding(com.zenkai.recorder.ui.theme.ZenkaiTokens.Hairline)
                 .clip(RoundedCornerShape(com.zenkai.recorder.ui.theme.ZenkaiTokens.CardRadius - 1.dp)),
             verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -159,14 +159,14 @@ fun Group(content: @Composable androidx.compose.foundation.layout.ColumnScope.()
 @Composable
 fun Note(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().background(rowColor()).padding(horizontal = if (rowColor() == Color.Transparent) 28.dp else 16.dp, vertical = 8.dp))
+        modifier = Modifier.fillMaxWidth().background(rowColor()).padding(horizontal = if (rowColor() == Color.Transparent) 20.dp else 16.dp, vertical = 8.dp))
 }
 
 /** The frame of the video in its real proportions, with a viewfinder's corners and the red dot. */
 @Composable
 fun Viewfinder(w: Int, h: Int, side: androidx.compose.ui.unit.Dp) {
-    val line = MaterialTheme.colorScheme.primary
-    val fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+    val line = MaterialTheme.colorScheme.tertiary
+    val fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
     androidx.compose.foundation.Canvas(Modifier.size(side)) {
         val k = size.minDimension / maxOf(w, h, 1)
         val fw = (w * k).coerceAtLeast(size.width * 0.2f)
@@ -188,7 +188,7 @@ fun Viewfinder(w: Int, h: Int, side: androidx.compose.ui.unit.Dp) {
     }
 }
 
-/** A way into a section: its icon on a tinted disc, and what is chosen there now. */
+/** A way into a section: its icon on a calm elevated surface, chosen value, and chevron affordance. */
 @Composable
 fun MenuRow(icon: ImageVector, title: String, now: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(rowColor()).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +196,7 @@ fun MenuRow(icon: ImageVector, title: String, now: String, onClick: () -> Unit) 
             Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+            Icon(icon, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(21.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -206,7 +206,10 @@ fun MenuRow(icon: ImageVector, title: String, now: String, onClick: () -> Unit) 
     }
 }
 
-/** [value] is what is chosen now; [bad] highlights warnings in red, [good] highlights healthy/granted states in green. */
+/**
+ * Standard list row with explicit semantic states:
+ * [good] = success green, [warn] = manual-check/warning amber, [bad] = error/warning red, [danger] = destructive action.
+ */
 @Composable
 fun ItemRow(
     icon: ImageVector?,
@@ -217,13 +220,26 @@ fun ItemRow(
     value: String? = null,
     bad: Boolean = false,
     good: Boolean = false,
+    warn: Boolean = false,
+    danger: Boolean = false,
+    chevron: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val m = Modifier.fillMaxWidth().background(rowColor()).let { if (onClick != null && enabled) it.clickable(onClick = onClick) else it }
+    val titleColor = when {
+        !enabled -> MaterialTheme.colorScheme.outline
+        danger -> com.zenkai.recorder.ui.theme.ZenkaiAccentText
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val iconColor = when {
+        !enabled -> MaterialTheme.colorScheme.outline
+        danger -> com.zenkai.recorder.ui.theme.ZenkaiAccentText
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Row(m.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline, modifier = Modifier.padding(end = 16.dp).size(24.dp))
+        if (icon != null) Icon(icon, null, tint = iconColor, modifier = Modifier.padding(end = 16.dp).size(24.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
             if (!value.isNullOrEmpty()) Text(
                 value,
                 style = MaterialTheme.typography.labelLarge,
@@ -231,13 +247,20 @@ fun ItemRow(
                 color = when {
                     !enabled -> MaterialTheme.colorScheme.outline
                     bad -> MaterialTheme.colorScheme.error
+                    warn -> com.zenkai.recorder.ui.theme.ZenkaiWarning
                     good -> com.zenkai.recorder.ui.theme.ZenkaiSuccess
                     else -> MaterialTheme.colorScheme.secondary
                 },
             )
             if (!sub.isNullOrEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
-        if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        } else if (chevron && enabled) {
+            Spacer(Modifier.width(8.dp))
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+        }
     }
 }
 

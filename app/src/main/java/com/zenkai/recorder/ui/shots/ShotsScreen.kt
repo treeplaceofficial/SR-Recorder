@@ -88,12 +88,17 @@ fun ShotsScreen(onOpen: (Item) -> Unit) {
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(108.dp),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (loaded && shots.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            if (!loaded) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().padding(top = 72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
+                }
+            }
+            else if (shots.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Empty(Icons.Outlined.PhotoLibrary, stringResource(R.string.empty_shots), stringResource(R.string.empty_shots_hint))
             }
             items(shots, key = { it.uri.toString() }) { item ->

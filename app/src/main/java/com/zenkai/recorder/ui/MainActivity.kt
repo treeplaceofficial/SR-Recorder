@@ -259,30 +259,39 @@ private fun Root(fromOutside: Item?, consumed: () -> Unit) {
         )
     }
 
-    // Phones get the bottom bar of the original; tablets, foldables and landscape get a side rail.
+    // Four target tabs per Mandatory UI/UX Spec Section 3; Trim/Merge opens as a nested screen from Videos.
     val wide = LocalConfiguration.current.screenWidthDp >= 600
+    var trimOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(open == null && trimOpen) { trimOpen = false }
     val items = listOf(
         Triple(R.string.videos, Icons.Rounded.Videocam, Icons.Outlined.Videocam),
         Triple(R.string.screenshots, Icons.Rounded.Image, Icons.Outlined.Image),
         Triple(R.string.tab_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
-        Triple(R.string.trim_tab, Icons.Rounded.ContentCut, Icons.Outlined.ContentCut),
         Triple(R.string.support, Icons.Rounded.Support, Icons.Outlined.Support),
     )
+    val showFab = (tab == 0 && !trimOpen && Chrome.fab.value) || s.busy
     val content: @Composable (Modifier) -> Unit = { m ->
         AnimatedContent(
-            targetState = tab,
-            transitionSpec = { fadeIn(tween(200, delayMillis = 30)) togetherWith fadeOut(tween(120)) },
+            targetState = if (trimOpen) -1 else tab,
+            transitionSpec = { fadeIn(tween(180, delayMillis = 20)) togetherWith fadeOut(tween(110)) },
             label = "tabs",
             modifier = m,
         ) { t ->
             // Long lists stay readable on big screens: centered, not stretched.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.fillMaxSize().widthIn(max = if (t == 0 || t == 1 || t == 3) 1400.dp else 860.dp)) {
+                Box(Modifier.fillMaxSize().widthIn(max = if (t == 0 || t == 1 || t == -1) 1400.dp else 860.dp)) {
                     when (t) {
-                        0 -> VideosScreen(onOpen = { item, trim -> open = Open(item, trim) }, onSettings = { tab = 2 })
+                        -1 -> TrimScreen(
+                            onTrim = { item, outside -> open = Open(item, trim = true, outside = outside) },
+                            onBack = { trimOpen = false },
+                        )
+                        0 -> VideosScreen(
+                            onOpen = { item, trim -> open = Open(item, trim) },
+                            onSettings = { tab = 2 },
+                            onTrimTool = { trimOpen = true },
+                        )
                         1 -> ShotsScreen(onOpen = { open = Open(it) })
                         2 -> SettingsScreen()
-                        3 -> TrimScreen(onTrim = { item, outside -> open = Open(item, trim = true, outside = outside) })
                         else -> SupportScreen()
                     }
                 }
@@ -294,20 +303,23 @@ private fun Root(fromOutside: Item?, consumed: () -> Unit) {
             Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 NavigationRail(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    header = { Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { RecordFab(s, onRecord = record) } },
+                    header = { if (showFab) Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { RecordFab(s, onRecord = record) } },
                     modifier = Modifier.fillMaxHeight().systemBarsPadding(),
                 ) {
                     items.forEachIndexed { i, (label, on, off) ->
+                        val selected = !trimOpen && tab == i
                         NavigationRailItem(
-                            selected = tab == i, onClick = { tab = i },
-                            icon = { Icon(if (tab == i) on else off, stringResource(label)) },
+                            selected = selected,
+                            onClick = { trimOpen = false; tab = i },
+                            icon = { Icon(if (selected) on else off, stringResource(label)) },
                             label = { Text(stringResource(label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
-                            alwaysShowLabel = false, // five labels do not fit a phone on its side
+                            alwaysShowLabel = false,
                             colors = NavigationRailItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = com.zenkai.recorder.ui.theme.ZenkaiAccentSubtle,
+                                selectedIconColor = MaterialTheme.colorScheme.tertiary,
+                                selectedTextColor = MaterialTheme.colorScheme.tertiary,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
                         )
                     }
@@ -318,23 +330,28 @@ private fun Root(fromOutside: Item?, consumed: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                    items.forEachIndexed { i, (label, on, off) ->
-                        NavigationBarItem(
-                            selected = tab == i, onClick = { tab = i },
-                            icon = { Icon(if (tab == i) on else off, stringResource(label)) },
-                            label = { Text(stringResource(label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        )
+                if (!trimOpen) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+                        items.forEachIndexed { i, (label, on, off) ->
+                            val selected = tab == i
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { tab = i },
+                                icon = { Icon(if (selected) on else off, stringResource(label)) },
+                                label = { Text(stringResource(label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    indicatorColor = com.zenkai.recorder.ui.theme.ZenkaiAccentSubtle,
+                                    selectedIconColor = MaterialTheme.colorScheme.tertiary,
+                                    selectedTextColor = MaterialTheme.colorScheme.tertiary,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                            )
+                        }
                     }
                 }
             },
-            floatingActionButton = { if (Chrome.fab.value || s.busy) RecordFab(s, onRecord = record) },
+            floatingActionButton = { if (showFab) RecordFab(s, onRecord = record) },
         ) { pad -> content(Modifier.padding(pad)) }
         AnimatedContent(
             targetState = open,

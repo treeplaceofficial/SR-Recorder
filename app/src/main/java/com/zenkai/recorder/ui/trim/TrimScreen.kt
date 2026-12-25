@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CallMerge
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -78,7 +79,7 @@ private fun outside(ctx: android.content.Context, uri: Uri): Item {
 
 /** The original's trimming tab, plus joining parts of one recording. */
 @Composable
-fun TrimScreen(onTrim: (Item, Boolean) -> Unit) {
+fun TrimScreen(onTrim: (Item, Boolean) -> Unit, onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
@@ -102,12 +103,17 @@ fun TrimScreen(onTrim: (Item, Boolean) -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         if (joining) TopBar(stringResource(R.string.join_pick, order.size), nav = { IconButton(onClick = { joining = false; order.clear() }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) } })
-        else TopBar(stringResource(R.string.video_trimmer))
+        else TopBar(
+            stringResource(R.string.video_trimmer),
+            nav = onBack?.let { back ->
+                { IconButton(onClick = back) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } }
+            },
+        )
 
-        LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (joining) 16.dp else 96.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(380.dp), Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (joining) 16.dp else 32.dp)) {
             item(key = "top", span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                         if (!joining) {
                             val btnShape = RoundedCornerShape(com.zenkai.recorder.ui.theme.ZenkaiTokens.CardRadius)
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -126,7 +132,7 @@ fun TrimScreen(onTrim: (Item, Boolean) -> Unit) {
                     Header(stringResource(R.string.my_recordings))
                 }
             }
-            if (loaded && videos.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.VideoLibrary, stringResource(R.string.empty_videos), stringResource(R.string.empty_videos_hint)) }
+            if (loaded && videos.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Empty(Icons.Outlined.VideoLibrary, stringResource(R.string.empty_trim_title), stringResource(R.string.empty_trim_hint)) }
             items(videos, key = { it.uri.toString() }) { v ->
                 val n = order.indexOf(v.uri)
                 VideoRow(
