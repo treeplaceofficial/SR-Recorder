@@ -811,4 +811,9 @@
     <string name="island_stop_confirm">Стоп?</string>
     <string name="island_hide">Скрыть островок</string>
     <string name="island_hidden_toast">Островок скрыт — запись продолжается в уведомлении</string>
+    <string name="bg_summary_ok">Всё готово</string>
+    <string name="bg_state_on">Включено</string>
+    <string name="bg_state_off">Выключено — нажмите, чтобы включить</string>
+    <string name="bg_state_tip">Рекомендация</string>
+    <string name="fw_path_only">В английском меню: %1$s\nПоиск в настройках: %2$s</string>
 </resources>

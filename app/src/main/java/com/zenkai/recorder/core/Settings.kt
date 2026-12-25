@@ -419,10 +419,11 @@ class Settings(private val context: Context, scope: CoroutineScope) {
     companion object {
         /** The settings of an older version as this one takes them. */
         fun migrated(p: Prefs, light: Boolean): Prefs = when {
-            p.version >= 5 -> p
-            p.version == 0 && light -> p.copy(version = 5, profile = 0, resolution = 720, fps = 30, bitrate = 0)
+            p.version >= 6 -> p
+            p.version == 5 -> p.copy(version = 6, bubbleShow = if (p.bubbleShow == 1) 2 else p.bubbleShow)
+            p.version == 0 && light -> p.copy(version = 6, profile = 0, resolution = 720, fps = 30, bitrate = 0, bubbleShow = 2)
             // The switch for the heat came to this line in 1.5.0: it starts as 1.4.1 worked, not from what 1.2 wrote for everybody.
-            else -> p.copy(version = 5, heatSave = true)
+            else -> p.copy(version = 6, heatSave = true, bubbleShow = if (p.bubbleShow == 1) 2 else p.bubbleShow)
         }
 
         /** Quality profiles: what each one sets. Max fps is cut to what the encoder holds when recording starts. */

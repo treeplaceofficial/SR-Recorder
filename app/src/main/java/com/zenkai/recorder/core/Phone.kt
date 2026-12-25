@@ -68,12 +68,51 @@ object Phone {
     fun where(ctx: Context, r: Firmware.Row): String =
         if (r.kind == Firmware.Kind.RECENTS) ctx.getString(R.string.fw_recents_sub, r.path) else ctx.getString(R.string.fw_where, r.path, r.search)
 
+    /** Concise settings path without the "cannot detect" boilerplate when the OS actually reports state. */
+    fun pathHint(ctx: Context, r: Firmware.Row): String =
+        if (r.kind == Firmware.Kind.RECENTS) ctx.getString(R.string.fw_recents_sub, r.path)
+        else ctx.getString(R.string.fw_path_only, r.path, r.search)
+
     /** What this firmware calls the island. */
     fun island(ctx: Context, e: Firmware.Entry = found.entry): String = e.island ?: ctx.getString(R.string.island_word)
 
     fun powerSave(ctx: Context) = ctx.getSystemService(PowerManager::class.java).isPowerSaveMode
     fun freed(ctx: Context) = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
     fun restricted(ctx: Context) = Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(ActivityManager::class.java).isBackgroundRestricted
+
+    private fun isXiaomiFamily(): Boolean {
+        val id = found.entry.id
+        if (id == "hyperos" || id == "miui") return true
+        val m = (Build.MANUFACTURER ?: "").lowercase()
+        val b = (Build.BRAND ?: "").lowercase()
+        return "xiaomi" in m || "redmi" in m || "poco" in m || "xiaomi" in b || "redmi" in b || "poco" in b
+    }
+
+    /** Reads MIUI/HyperOS custom AppOps (10008 = Autostart, 10021 = Background Start Activity). Returns null if unavailable. */
+    private fun checkMiuiOp(ctx: Context, op: Int): Boolean? = runCatching {
+        val mgr = ctx.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+        val method = android.app.AppOpsManager::class.java.getMethod(
+            "checkOpNoThrow",
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            String::class.java,
+        )
+        val mode = method.invoke(mgr, op, android.os.Process.myUid(), ctx.packageName) as Int
+        mode == android.app.AppOpsManager.MODE_ALLOWED
+    }.getOrNull()
+
+    /**
+     * Real status of an OEM background setting:
+     * - `true`: verified ON / unrestricted
+     * - `false`: verified OFF / restricted
+     * - `null`: the OS does not expose this state (e.g. Recents lock)
+     */
+    fun oemStatus(ctx: Context, kind: Firmware.Kind): Boolean? = when (kind) {
+        Firmware.Kind.BATTERY, Firmware.Kind.BACKGROUND, Firmware.Kind.SLEEP -> freed(ctx) && !restricted(ctx)
+        Firmware.Kind.AUTOSTART -> if (isXiaomiFamily()) checkMiuiOp(ctx, 10008) else null
+        Firmware.Kind.POPUP -> if (isXiaomiFamily()) checkMiuiOp(ctx, 10021) else null
+        Firmware.Kind.RECENTS -> null
+    }
 
     /** Why the app's process ended last time: Android's number, -1 when it does not tell. */
     fun lastExit(ctx: Context): Int = if (Build.VERSION.SDK_INT < 30) -1 else runCatching {
