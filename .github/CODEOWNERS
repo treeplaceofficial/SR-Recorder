@@ -1,0 +1,12 @@
+# Code owners for critical Zenkai project areas (author: Raitorinkus)
+# GitHub automatically requests review from listed owners on PRs touching these paths.
+
+*                                   @treeplaceofficial
+/.github/                           @treeplaceofficial
+/scripts/                           @treeplaceofficial
+/app/build.gradle.kts               @treeplaceofficial
+/build.gradle.kts                   @treeplaceofficial
+/app/src/main/AndroidManifest.xml   @treeplaceofficial
+/LICENSE                            @treeplaceofficial
+/NOTICE                             @treeplaceofficial
+/SECURITY.md                        @treeplaceofficial

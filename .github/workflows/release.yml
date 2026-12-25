@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v1.7.0 to build a signed APK and create a DRAFT GitHub Release.
-# Manual run (workflow_dispatch) builds and verifies the signed APK as an artifact only, without a release.
+# Push a tag like v1.5.0 (stable) or v1.5.0-rc.1 (prerelease) to build a signed APK and create a DRAFT GitHub Release.
+# Manual run (workflow_dispatch) builds and verifies the signed APK as an artifact only, without creating a release.
 # Required repository secrets: SR_KEYSTORE_BASE64, SR_KEYSTORE_PASSWORD, SR_KEY_ALIAS, SR_KEY_PASSWORD.
 
 on:
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -43,7 +43,7 @@ jobs:
           [ -n "$D" ] || { echo "::error::Secret SR_KEY_PASSWORD is missing"; missing=1; }
           exit $missing
 
-      - name: Check version
+      - name: Check version and tag channel
         id: ver
         run: |
           name=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
@@ -51,6 +51,10 @@ jobs:
           appid=$(sed -nE 's/^[[:space:]]*applicationId = "([^"]+)".*/\1/p' app/build.gradle.kts)
           [ -n "$name" ] && [ -n "$code" ] || { echo "::error::Cannot read versionName/versionCode"; exit 1; }
           echo "applicationId=$appid versionName=$name versionCode=$code"
+          is_prerelease="false"
+          if echo "$name" | grep -Eq '-'; then
+            is_prerelease="true"
+          fi
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             [ "${GITHUB_REF_NAME}" = "v$name" ] || { echo "::error::Tag ${GITHUB_REF_NAME} does not match versionName v$name"; exit 1; }
             prev=$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_SHA}^" 2>/dev/null || true)
@@ -65,25 +69,28 @@ jobs:
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
 
-      - uses: gradle/actions/wrapper-validation@v6
+      - name: Secret, permission, l10n & governance scan
+        run: |
+          bash scripts/check_secrets.sh
+          python3 scripts/verify_repo.py
 
-      - uses: actions/setup-java@v6
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
           log-accepted-android-sdk-licenses: false
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-read-only: true
-
-      - name: Secret and permission scan
-        run: bash scripts/check_secrets.sh
 
       - name: Decode keystore
         env:
@@ -116,9 +123,16 @@ jobs:
           (cd dist && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
           cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-${{ steps.ver.outputs.name }}.txt"
           cat dist/*.sha256
+          {
+            echo "### Signed Release Verification"
+            echo "- **Version**: \`${{ steps.ver.outputs.name }}\` (\`versionCode: ${{ steps.ver.outputs.code }}\`)"
+            echo "- **Prerelease channel**: \`${{ steps.ver.outputs.prerelease }}\`"
+            echo "- **APK**: \`$(basename "$out")\` ($(stat -c%s "$out") bytes)"
+            echo "- **SHA-256**: \`$(awk '{print $1}' "$out.sha256")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-${{ steps.ver.outputs.name }}
           path: dist/
@@ -133,11 +147,18 @@ jobs:
           code="${{ steps.ver.outputs.code }}"
           date_utc="$(date -u +%Y-%m-%d)"
           sha="$(awk '{print $1}' "dist/Zenkai-$v.apk.sha256")"
+          prerelease_flag=""
+          channel_note="Стабильный выпуск / Stable release"
+          if [ "${{ steps.ver.outputs.prerelease }}" = "true" ]; then
+            prerelease_flag="--prerelease"
+            channel_note="Предварительная сборка / Pre-release (не рекомендуется для повседневного использования)"
+          fi
           notes=$(cat <<EOF
-          versionCode: $code
-          Дата выпуска / Release date: $date_utc
-          Поддержка Android: Android 10–17 (основной диапазон), минимальная Android 8.0 (API 26)
-          APK SHA-256: \`$sha\`
+          **Канал / Channel**: $channel_note
+          **versionCode**: \`$code\`
+          **Дата выпуска / Release date**: $date_utc
+          **Поддержка Android**: Android 10–17 (основной диапазон), минимальная Android 8.0 (API 26)
+          **APK SHA-256**: \`$sha\`
 
           Подробный список изменений и исправлений: [CHANGELOG.md](https://github.com/treeplaceofficial/Zenkai/blob/main/CHANGELOG.md)
 
@@ -149,5 +170,5 @@ jobs:
           )
           gh release create "${GITHUB_REF_NAME}" \
             "dist/Zenkai-$v.apk" "dist/Zenkai-$v.apk.sha256" \
-            --draft --verify-tag --title "Zenkai $v" \
+            --draft $prerelease_flag --verify-tag --title "Zenkai $v" \
             --notes "$notes" --generate-notes
