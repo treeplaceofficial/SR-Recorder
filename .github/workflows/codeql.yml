@@ -61,7 +61,7 @@ jobs:
           build-mode: manual
 
       - name: Build Kotlin sources for CodeQL
-        run: ./gradlew --no-daemon compileDebugKotlin
+        run: ./gradlew --no-daemon --no-build-cache --rerun-tasks compileDebugKotlin compileDebugJavaWithJavac
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
