@@ -741,4 +741,19 @@
     <string name="c_start">Before recording</string>
     <string name="s_back">Work in the background</string>
     <string name="m_live">While recording</string>
+    <string name="grab_frame">Frame</string>
+    <string name="grab_saved">Frame saved to Screenshots</string>
+    <string name="err_grab">Could not save frame: %1$s</string>
+    <string name="extract_audio">Audio</string>
+    <string name="audio_saved">Audio saved to Music/Zenkai</string>
+    <string name="audio_none_in_video">This recording has no audio track</string>
+    <string name="err_audio_extract">Could not extract audio: %1$s</string>
+    <string name="mic_test">Microphone check</string>
+    <string name="mic_test_sub">Verify signal level and silence detection before recording</string>
+    <string name="mic_test_start">Test</string>
+    <string name="mic_test_stop">Stop</string>
+    <string name="mic_test_ok">Signal OK (%1$d dB)</string>
+    <string name="mic_test_clip">Clipping — lower gain (%1$d dB)</string>
+    <string name="mic_test_silent">Silence — check microphone</string>
+    <string name="mic_test_err">Microphone busy or permission denied</string>
 </resources>
