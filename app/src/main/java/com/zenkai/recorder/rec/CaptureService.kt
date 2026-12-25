@@ -656,6 +656,8 @@ class CaptureService : LifecycleService() {
                 App.app.scope.launch { App.app.settings.update { it.copy(saidWhole = true) } }
             }
             if (p.cam) toggleCam()
+        } else if (p.bubbleShow == 2) {
+            Toast.makeText(this, R.string.need_overlay, Toast.LENGTH_LONG).show()
         }
         if (p.screenOff != 0) {
             screenReceiver = object : BroadcastReceiver() {
