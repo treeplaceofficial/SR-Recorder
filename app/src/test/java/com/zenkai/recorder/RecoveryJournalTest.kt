@@ -107,4 +107,18 @@ class RecoveryJournalTest {
         file.writeText("CORRUPT_GARBAGE_NO_DELIMITERS", Charsets.UTF_8)
         assertEquals(listOf(e1), store.list())
     }
+
+    @Test
+    fun removingLastEntryDoesNotResurrectStaleEntryFromBackup() {
+        val file = File(tmp.root, "recovery_journal.txt")
+        val store = RecoveryJournal.Store(file)
+        val e1 = RecoveryJournal.Entry("s1", "content://video/1", "v1.mp4", Item.Where.STORE, "", 100L)
+        store.upsert(e1)
+        assertEquals(listOf(e1), store.list())
+
+        // Removing the final entry must leave the journal genuinely empty (never resurrecting e1 from .bak).
+        assertTrue(store.remove(e1.uri))
+        assertEquals(emptyList<RecoveryJournal.Entry>(), store.list())
+        assertEquals(emptyList<RecoveryJournal.Entry>(), store.pendingBefore(999L))
+    }
 }

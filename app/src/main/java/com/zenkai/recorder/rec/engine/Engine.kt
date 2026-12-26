@@ -432,6 +432,9 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
         if (kind == VIDEO) videoSamples++
     }
 
+    @Volatile var writerTimedOut = false
+        private set
+
     private fun releaseOnce() {
         if (released.compareAndSet(false, true)) {
             runCatching { muxer.release() }
@@ -460,6 +463,7 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
                 runCatching { wt.join(2_000L) }
                 if (wt.isAlive) {
                     Log.e("Mux", "mux-writer failed to exit after interrupt; aborting finalization to avoid muxer race")
+                    writerTimedOut = true
                     writerExited = false
                 }
             }

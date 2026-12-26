@@ -25,6 +25,7 @@ object RecoveryJournal {
     )
 
     private const val FILE_NAME = "recovery_journal.txt"
+    private const val HEADER = "#ZENKAI_JOURNAL_V1"
 
     private fun store(ctx: Context) = Store(File(ctx.filesDir, FILE_NAME))
 
@@ -61,8 +62,11 @@ object RecoveryJournal {
         private fun readValid(target: File): List<Entry>? {
             if (!target.exists() || target.length() == 0L) return null
             val text = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return null
+            val hasHeader = text.lineSequence().firstOrNull()?.trim() == HEADER
             val parsed = parse(text)
-            // Treat non-blank file that yields 0 valid entries as corrupt so backup can recover.
+            // A journal with the valid V1 header and 0 entries is legitimately empty (do NOT fall back to .bak).
+            if (hasHeader) return parsed
+            // Legacy/headerless file: treat non-blank text yielding 0 entries as corrupt so .bak can recover.
             if (parsed.isEmpty() && text.isNotBlank()) return null
             return parsed
         }
@@ -110,13 +114,11 @@ object RecoveryJournal {
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, "${file.name}.tmp")
             val bodyBytes = format(entries).toByteArray(Charsets.UTF_8)
-            // 1. Preserve last known-good journal in .bak before touching primary file.
-            if (file.exists() && file.length() > 0L) {
+            // 1. Preserve last known-good non-empty journal in .bak before touching primary file.
+            if (entries.isNotEmpty() && file.exists() && file.length() > 0L) {
                 runCatching { writeSynced(backupFile, file.readBytes()) }
-            } else if (entries.isEmpty() && backupFile.exists()) {
-                runCatching { backupFile.delete() }
             }
-            // 2. Write and fsync temp file.
+            // 2. Write and fsync temp file (always non-empty due to HEADER).
             writeSynced(tmp, bodyBytes)
             // 3. Prefer atomic move; fall back safely while backup stays intact.
             val moved = runCatching {
@@ -141,10 +143,15 @@ object RecoveryJournal {
                 writeSynced(file, bodyBytes)
                 runCatching { tmp.delete() }
             }
+            // 4. When journal is genuinely empty, remove stale .bak so completed entries can never resurrect.
+            if (entries.isEmpty() && backupFile.exists()) {
+                runCatching { backupFile.delete() }
+            }
         }
     }
 
     internal fun format(entries: List<Entry>): String = buildString {
+        append(HEADER).append('\n')
         for (e in entries) {
             append(esc(e.sessionId)).append('|')
             append(esc(e.uri)).append('|')
@@ -160,7 +167,7 @@ object RecoveryJournal {
     internal fun parse(text: String): List<Entry> {
         val out = ArrayList<Entry>()
         for (raw in text.lineSequence()) {
-            if (raw.isBlank()) continue
+            if (raw.isBlank() || raw.startsWith('#')) continue
             val parts = raw.split('|')
             if (parts.size < 8) continue
             val where = runCatching { Item.Where.valueOf(parts[3]) }.getOrNull() ?: continue

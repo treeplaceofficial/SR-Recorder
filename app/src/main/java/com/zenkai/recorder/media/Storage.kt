@@ -65,10 +65,18 @@ object Storage {
         var fellBack = false
             internal set
         private var done = false
+        private var pfdClosed = false
         var uri: Uri = uri
             private set
         private var file: File? = file
         internal val filePath: String get() = file?.absolutePath.orEmpty()
+
+        private fun closePfdOnce() {
+            if (!pfdClosed) {
+                pfdClosed = true
+                runCatching { pfd.close() }
+            }
+        }
 
         /** Gives the file the name it should have (it was written under a temporary one). */
         internal fun rename(to: String) {
@@ -91,9 +99,8 @@ object Storage {
 
         fun commit(): Uri {
             if (done) return uri
-            done = true
-            runCatching { pfd.close() }
-            return when (where) {
+            closePfdOnce()
+            val published = when (where) {
                 Item.Where.STORE -> {
                     if (Build.VERSION.SDK_INT >= 29) {
                         val updated = ctx.contentResolver.update(
@@ -117,11 +124,14 @@ object Storage {
                     scan(ctx, f, mime)?.also { Reports.move(ctx, uri, it); uri = it } ?: uri
                 }
             }
+            // Mark done ONLY after publication succeeds so a failed commit() can still be discarded or abandoned for recovery.
+            done = true
+            return published
         }
 
         /** Size on disk in bytes, or 0 if unavailable. */
         fun statSize(): Long = runCatching {
-            val s = pfd.statSize
+            val s = if (!pfdClosed) pfd.statSize else -1L
             if (s >= 0) s else (file?.length() ?: 0L)
         }.getOrDefault(0L)
 
@@ -141,14 +151,14 @@ object Storage {
         fun abandonForRecovery() {
             if (done) return
             done = true
-            runCatching { pfd.close() }
+            closePfdOnce()
         }
 
         fun discard() {
             if (done) return
             done = true
             Reports.forget(ctx, uri)
-            runCatching { pfd.close() }
+            closePfdOnce()
             runCatching {
                 when (where) {
                     Item.Where.STORE -> ctx.contentResolver.delete(uri, null, null)
