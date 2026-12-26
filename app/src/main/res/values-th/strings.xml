@@ -278,7 +278,7 @@
     <string name="err_share_app">ไม่สามารถเตรียมไฟล์ได้</string>
     <string name="privacy">ความเป็นส่วนตัว</string>
     <string name="privacy_sub">ฟรี ไม่มีโฆษณา ไม่เก็บสถิติ และไม่ใช้เครือข่ายเบื้องหลัง</string>
-    <string name="privacy_text">Zenkai ใช้งานฟรีทั้งหมด: ไม่มีโฆษณา การซื้อในแอป หรือการสมัครสมาชิก ไม่เก็บข้อมูลวิเคราะห์และไม่ส่งคำขอเครือข่ายเบื้องหลัง ระบบจะใช้อินเทอร์เน็ตเฉพาะเมื่อคุณแตะ ตรวจสอบการอัปเดต หรือ ดาวน์โหลด จาก GitHub Releases อย่างเป็นทางการเท่านั้น วิดีโอและภาพหน้าจอจะอยู่บนเครื่องของคุณเสมอ ไมโครโฟนและกล้องจะทำงานเฉพาะขณะบันทึกเมื่อคุณเปิดใช้ และจะมีการแจ้งเตือนแสดงให้เห็นตลอดเวลา</string>
+    <string name="privacy_text">Zenkai ใช้งานฟรีทั้งหมด ไม่มีโฆษณา การซื้อ หรือการสมัครสมาชิก ไม่เก็บข้อมูลวิเคราะห์และไม่รันบริการเครือข่ายเบื้องหลัง อินเทอร์เน็ตใช้เฉพาะเมื่อเปิดแท็บการสนับสนุน (มีแคช) หรือดาวน์โหลดอัปเดตจาก GitHub Releases อย่างเป็นทางการเท่านั้น วิดีโอและภาพหน้าจอจะอยู่บนเครื่องของคุณเท่านั้น</string>
     <string name="no_errors">ยังไม่มีข้อผิดพลาด</string>
     <string name="reset_sub">วิดีโอที่บันทึกไว้จะยังคงอยู่</string>
     <string name="fps_screen">%1$d FPS — หน้าจอแสดงผลสูงสุด %2$d Hz จึงไม่มีเฟรมใหม่มากกว่านั้น</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">ไมโครโฟนไม่ว่างหรือถูกปฏิเสธสิทธิ์</string>
     <string name="open_with">เปิดด้วยแอปอื่น</string>
     <string name="updates_title">การอัปเดต</string>
-    <string name="updates_sub">ตรวจสอบด้วยตนเองและติดตั้งอย่างปลอดภัยจาก GitHub</string>
+    <string name="updates_sub">รีลีสที่ยืนยันแล้วจาก GitHub อย่างเป็นทางการ</string>
     <string name="upd_installed">ติดตั้งแล้ว: %1$s (บิลด์ %2$d)</string>
-    <string name="upd_idle_hint">ใช้เครือข่ายเฉพาะเมื่อคุณแตะ ตรวจสอบการอัปเดต หรือ ดาวน์โหลด เท่านั้น ไม่มีการตรวจสอบเบื้องหลัง</string>
+    <string name="upd_idle_hint">ใช้เครือข่ายเฉพาะเมื่อเปิดส่วนอัปเดตในแท็บการสนับสนุนหรือดาวน์โหลดจาก GitHub ไม่มีคำขอเบื้องหลัง</string>
     <string name="upd_checking">กำลังตรวจสอบ GitHub Releases…</string>
     <string name="upd_up_to_date">คุณใช้เวอร์ชันล่าสุดแล้ว</string>
     <string name="upd_latest_info">รุ่นเสถียรล่าสุด: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">ตรวจสอบด้วยตนเอง</string>
     <string name="upd_badge_ready">พร้อมติดตั้ง</string>
     <string name="upd_badge_error">ตรวจสอบล้มเหลว</string>
+    <string name="upd_pill_uptodate">ล่าสุดแล้ว</string>
+    <string name="upd_pill_new">ใหม่ %1$s</string>
+    <string name="upd_pill_checking">กำลังตรวจ…</string>
+    <string name="upd_pill_offline">ออฟไลน์</string>
+    <string name="upd_hub_uptodate">เวอร์ชันล่าสุด · v%1$s</string>
+    <string name="upd_hub_available">มีเวอร์ชันใหม่ · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · ไม่มีการเชื่อมต่ออินเทอร์เน็ต</string>
+    <string name="upd_hub_tap_install">ปัจจุบัน v%1$s · แตะเพื่อติดตั้ง</string>
+    <string name="upd_hub_offline_sub">แอปทำงานแบบออฟไลน์ได้ทั้งหมด</string>
 </resources>

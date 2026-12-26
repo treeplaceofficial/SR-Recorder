@@ -88,6 +88,10 @@ fun UpdateDialog(onDismiss: () -> Unit) {
     val busy = state is UpdateState.Downloading || state is UpdateState.Verifying
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        UpdateManager.checkOnSupportOpen(ctx)
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         UpdateManager.refreshAfterResume(ctx)
         installedCode = ApkVerifier.installedVersionCode(ctx)

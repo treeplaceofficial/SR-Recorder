@@ -278,7 +278,7 @@
     <string name="err_share_app">无法准备安装包</string>
     <string name="privacy">隐私</string>
     <string name="privacy_sub">完全免费，无广告、无数据统计、无后台联网</string>
-    <string name="privacy_text">Zenkai 完全免费：无广告、无内购、无订阅。不收集任何统计数据，也绝不在后台发起网络请求。仅在您手动点击“检查更新”或从官方 GitHub Releases 下载时才会使用网络。所有录屏和截图均保留在您的手机本地。麦克风和摄像头仅在您开启并处于录制状态时工作，且始终有通知提示。</string>
+    <string name="privacy_text">Zenkai 完全免费：无广告、无内购、无订阅。不收集任何统计数据，也不运行后台网络服务。仅在打开“支持”标签页（带缓存）或点击检查/下载官方 GitHub Releases 更新时使用网络。录屏和截图仅保存在您的手机上。麦克风和摄像头仅在您开启并录制时工作，且始终有通知提示。</string>
     <string name="no_errors">目前没有错误</string>
     <string name="reset_sub">已录制的视频不会删除</string>
     <string name="fps_screen">%1$d FPS — 屏幕最高仅刷新 %2$d Hz，不会产生更多新画面</string>
@@ -752,9 +752,9 @@
     <string name="mic_test_err">麦克风被占用或未授权</string>
     <string name="open_with">用其他应用打开</string>
     <string name="updates_title">更新</string>
-    <string name="updates_sub">手动检查并从 GitHub 验证安装</string>
+    <string name="updates_sub">来自官方 GitHub 的已验证版本</string>
     <string name="upd_installed">已安装：%1$s（内部版本 %2$d）</string>
-    <string name="upd_idle_hint">仅在您点击“检查更新”或“下载”时使用网络，无后台轮询。</string>
+    <string name="upd_idle_hint">仅在打开“支持”更新区域或从 GitHub 下载时使用网络，无后台轮询。</string>
     <string name="upd_checking">正在检查 GitHub Releases…</string>
     <string name="upd_up_to_date">您已安装最新版本</string>
     <string name="upd_latest_info">最新稳定版：%1$s（%2$s）</string>
@@ -820,4 +820,13 @@
     <string name="upd_badge_manual">手动检查</string>
     <string name="upd_badge_ready">准备就绪</string>
     <string name="upd_badge_error">检查失败</string>
+    <string name="upd_pill_uptodate">已是最新</string>
+    <string name="upd_pill_new">新版本 %1$s</string>
+    <string name="upd_pill_checking">检查中…</string>
+    <string name="upd_pill_offline">离线</string>
+    <string name="upd_hub_uptodate">已是最新版本 · v%1$s</string>
+    <string name="upd_hub_available">有新版本可用 · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · 无网络连接</string>
+    <string name="upd_hub_tap_install">当前 v%1$s · 点击安装</string>
+    <string name="upd_hub_offline_sub">应用可完全离线运行</string>
 </resources>

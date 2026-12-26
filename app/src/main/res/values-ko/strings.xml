@@ -278,7 +278,7 @@
     <string name="err_share_app">파일을 준비할 수 없습니다</string>
     <string name="privacy">개인정보 보호</string>
     <string name="privacy_sub">무료, 광고·분석·백그라운드 통신 없음</string>
-    <string name="privacy_text">Zenkai는 완전히 무료이며 광고, 인앱 결제, 구독이 없습니다. 분석 데이터를 수집하지 않으며 백그라운드 네트워크 요청도 전혀 수행하지 않습니다. 인터넷은 사용자가 직접 업데이트 확인 또는 공식 GitHub Releases에서 다운로드를 탭할 때만 사용됩니다. 녹화와 스크린샷은 기기에만 저장됩니다. 마이크와 카메라는 사용자가 켠 상태에서 녹화할 때만 작동하며 항상 알림에 표시됩니다.</string>
+    <string name="privacy_text">Zenkai는 광고, 인앱 결제, 구독이 없는 완전 무료 앱입니다. 분석 데이터를 수집하지 않으며 백그라운드 네트워크 서비스를 실행하지 않습니다. 인터넷은 지원 탭을 열 때(캐시 적용) 또는 공식 GitHub Releases에서 업데이트를 확인·다운로드할 때만 사용됩니다.</string>
     <string name="no_errors">지금까지 오류 없음</string>
     <string name="reset_sub">녹화된 파일은 유지됩니다</string>
     <string name="fps_screen">%1$d FPS — 화면 최대 주사율이 %2$d Hz이므로 그 이상의 새 프레임이 생성되지 않습니다</string>
@@ -752,9 +752,9 @@
     <string name="mic_test_err">마이크가 사용 중이거나 권한이 거부되었습니다</string>
     <string name="open_with">다른 앱으로 열기</string>
     <string name="updates_title">업데이트</string>
-    <string name="updates_sub">GitHub에서 수동 확인 및 검증된 설치</string>
+    <string name="updates_sub">공식 GitHub의 검증된 릴리스</string>
     <string name="upd_installed">설치됨: %1$s (빌드 %2$d)</string>
-    <string name="upd_idle_hint">업데이트 확인 또는 다운로드를 탭할 때만 네트워크를 사용합니다. 백그라운드 확인 없음.</string>
+    <string name="upd_idle_hint">네트워크는 지원 탭의 업데이트 섹션을 열거나 GitHub에서 다운로드할 때만 사용됩니다. 백그라운드 폴링은 없습니다.</string>
     <string name="upd_checking">GitHub Releases 확인 중…</string>
     <string name="upd_up_to_date">최신 버전을 사용 중입니다</string>
     <string name="upd_latest_info">최신 안정 버전: %1$s (%2$s)</string>
@@ -820,4 +820,13 @@
     <string name="upd_badge_manual">수동 확인</string>
     <string name="upd_badge_ready">설치 준비됨</string>
     <string name="upd_badge_error">확인 실패</string>
+    <string name="upd_pill_uptodate">최신 버전</string>
+    <string name="upd_pill_new">새 버전 %1$s</string>
+    <string name="upd_pill_checking">확인 중…</string>
+    <string name="upd_pill_offline">오프라인</string>
+    <string name="upd_hub_uptodate">최신 버전 사용 중 · v%1$s</string>
+    <string name="upd_hub_available">새 버전 사용 가능 · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · 인터넷 연결 없음</string>
+    <string name="upd_hub_tap_install">현재 v%1$s · 탭하여 설치</string>
+    <string name="upd_hub_offline_sub">앱은 완전히 오프라인으로 작동합니다</string>
 </resources>

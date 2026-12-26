@@ -278,7 +278,7 @@
     <string name="err_share_app">تعذّر تجهيز الملف</string>
     <string name="privacy">الخصوصية</string>
     <string name="privacy_sub">مجاني، بدون إعلانات أو تحليلات أو اتصال خلفي بالإنترنت</string>
-    <string name="privacy_text">تطبيق Zenkai مجاني بالكامل: بدون إعلانات أو مشتريات أو اشتراكات. لا يجمع أي تحليلات ولا يجري طلبات شبكة في الخلفية أبداً. يُستخدم الإنترنت فقط عندما تنقر يدوياً على «التحقق من التحديثات» أو «تنزيل» من إصدارات GitHub الرسمية. تبقى التسجيلات ولقطات الشاشة على هاتفك. يعمل الميكروفون والكاميرا فقط أثناء التسجيل عندما تفعّلهما، ويُظهر الإشعار ذلك دائماً.</string>
+    <string name="privacy_text">تطبيق Zenkai مجاني تماماً: بدون إعلانات أو مشتريات أو اشتراكات. لا يجمع تحليلات ولا يشغّل خدمات شبكة في الخلفية. يُستخدم الإنترنت فقط للتحقق من إصدارات GitHub الرسمية عند فتح تبويب الدعم (مع تخزين مؤقت) أو عند الضغط على التحقق/التنزيل. تبقى التسجيلات ولقطات الشاشة على هاتفك فقط.</string>
     <string name="no_errors">لا توجد أخطاء حتى الآن</string>
     <string name="reset_sub">تبقى التسجيلات</string>
     <string name="fps_screen">%1$d إطار/ث — تعرض الشاشة %2$d هرتز كحد أقصى، ولن تكون هناك إطارات جديدة أكثر</string>
@@ -757,9 +757,9 @@
     <string name="mic_test_err">الميكروفون مشغول أو تم رفض الإذن</string>
     <string name="open_with">فتح في تطبيق آخر</string>
     <string name="updates_title">التحديثات</string>
-    <string name="updates_sub">فحص يدوي وتثبيت مُتحقَّق منه من GitHub</string>
+    <string name="updates_sub">إصدارات موثّقة من GitHub الرسمي</string>
     <string name="upd_installed">المُثبّت: %1$s (البناء %2$d)</string>
-    <string name="upd_idle_hint">تُستخدم الشبكة فقط عند النقر على «التحقق من التحديثات» أو «تنزيل». لا يوجد فحص في الخلفية.</string>
+    <string name="upd_idle_hint">تُستخدم الشبكة فقط عند فتح قسم التحديثات في الدعم أو التنزيل من GitHub. لا يوجد فحص في الخلفية.</string>
     <string name="upd_checking">جارٍ التحقق من GitHub Releases…</string>
     <string name="upd_up_to_date">لديك أحدث إصدار</string>
     <string name="upd_latest_info">أحدث إصدار مستقر: %1$s (%2$s)</string>
@@ -825,4 +825,13 @@
     <string name="upd_badge_manual">فحص يدوي</string>
     <string name="upd_badge_ready">جاهز للتثبيت</string>
     <string name="upd_badge_error">فشل الفحص</string>
+    <string name="upd_pill_uptodate">محدّث</string>
+    <string name="upd_pill_new">جديد %1$s</string>
+    <string name="upd_pill_checking">جارٍ التحقق…</string>
+    <string name="upd_pill_offline">غير متصل</string>
+    <string name="upd_hub_uptodate">أحدث إصدار مثبت · v%1$s</string>
+    <string name="upd_hub_available">يتوفر إصدار جديد · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · لا يوجد اتصال بالإنترنت</string>
+    <string name="upd_hub_tap_install">الحالي v%1$s · اضغط للتثبيت</string>
+    <string name="upd_hub_offline_sub">يعمل التطبيق بالكامل دون اتصال</string>
 </resources>

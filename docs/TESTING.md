@@ -11,7 +11,7 @@
 3. `./gradlew assembleDebug assembleRelease` — сборка обеих конфигураций (включая R8/ProGuard).
 4. `scripts/check_secrets.sh` — отсутствие ключей, паролей, токенов и запрещённых разрешений в исходниках.
 5. `scripts/verify_apk.sh` — проверка итогового APK:
-   - запрет фоновых сетевых разрешений (`ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` и др.); `INTERNET` и `REQUEST_INSTALL_PACKAGES` допускаются исключительно для ручного механизма обновлений GitHub;
+   - запрет фоновых сетевых разрешений (`ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` и др.); `INTERNET` и `REQUEST_INSTALL_PACKAGES` допускаются исключительно для механизма обновлений GitHub (кэшируемая проверка при открытии вкладки «Поддержка» + скачивание по запросу);
    - белый список экспортируемых компонентов (включая `QS_TILE_PREFERENCES`);
    - все 4 ABI (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`);
    - для релизного APK — проверка подписи V2 + V3 и отпечатка SHA-256 сертификата.

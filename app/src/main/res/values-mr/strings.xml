@@ -278,7 +278,7 @@
     <string name="err_share_app">फाइल तयार करता आली नाही</string>
     <string name="privacy">गोपनीयता</string>
     <string name="privacy_sub">विनामूल्य, जाहिराती, ॲनालिटिक्स किंवा पार्श्वभूमी नेटवर्क नाही</string>
-    <string name="privacy_text">Zenkai पूर्णपणे विनामूल्य आहे: कोणतीही जाहिरात, खरेदी किंवा सदस्यता नाही. ते कोणतेही ॲनालिटिक्स गोळा करत नाही आणि कधीही पार्श्वभूमी नेटवर्क विनंत्या चालवत नाही. इंटरनेट फक्त तेव्हाच वापरले जाते जेव्हा तुम्ही स्वतः अपडेट्स तपासा किंवा अधिकृत GitHub Releases वरून डाउनलोडवर टॅप करता. रेकॉर्डिंग आणि स्क्रीनशॉट तुमच्या फोनवरच राहतात. मायक्रोफोन आणि कॅमेरा फक्त तुम्ही सुरू केल्यावर रेकॉर्डिंग दरम्यान काम करतात, आणि सूचना नेहमी ते दाखवते.</string>
+    <string name="privacy_text">Zenkai पूर्णपणे मोफत आहे: जाहिराती, खरेदी किंवा सदस्यता नाही. कोणतेही अ‍ॅनालिटिक्स गोळा केले जात नाही आणि बॅकग्राउंड नेटवर्क सेवा चालत नाहीत. इंटरनेट फक्त सहाय्य टॅब उघडल्यावर (कॅश्ड) किंवा GitHub Releases वरून अपडेट डाउनलोड करताना वापरले जाते.</string>
     <string name="no_errors">आतापर्यंत कोणतीही त्रुटी नाही</string>
     <string name="reset_sub">रेकॉर्डिंग्ज जशाच्या तशा राहतील</string>
     <string name="fps_screen">%1$d FPS — स्क्रीन जास्तीत जास्त %2$d Hz दाखवते, यापेक्षा जास्त नवीन फ्रेम्स नसतील</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">मायक्रोफोन व्यस्त किंवा परवानगी नाकारली</string>
     <string name="open_with">इतर ॲपमध्ये उघडा</string>
     <string name="updates_title">अपडेट्स</string>
-    <string name="updates_sub">GitHub वरून मॅन्युअल तपासणी आणि सत्यापित इन्स्टॉल</string>
+    <string name="updates_sub">अधिकृत GitHub कडील सत्यापित रिलीझ</string>
     <string name="upd_installed">इन्स्टॉल केलेले: %1$s (बिल्ड %2$d)</string>
-    <string name="upd_idle_hint">नेटवर्क फक्त तेव्हाच वापरले जाते जेव्हा तुम्ही अपडेट्स तपासा किंवा डाउनलोडवर टॅप करता. पार्श्वभूमी पोलिंग नाही.</string>
+    <string name="upd_idle_hint">सहाय्य मधील अपडेट विभाग उघडल्यावर किंवा GitHub वरून डाउनलोड करतानाच नेटवर्क वापरले जाते. बॅकग्राउंड पोलिंग नाही.</string>
     <string name="upd_checking">GitHub Releases तपासत आहे…</string>
     <string name="upd_up_to_date">तुमच्याकडे नवीनतम आवृत्ती आहे</string>
     <string name="upd_latest_info">नवीनतम स्थिर आवृत्ती: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">मॅन्युअल तपासणी</string>
     <string name="upd_badge_ready">इन्स्टॉलसाठी तयार</string>
     <string name="upd_badge_error">तपासणी अयशस्वी</string>
+    <string name="upd_pill_uptodate">अद्ययावत</string>
+    <string name="upd_pill_new">नवीन %1$s</string>
+    <string name="upd_pill_checking">तपासत आहे…</string>
+    <string name="upd_pill_offline">ऑफलाइन</string>
+    <string name="upd_hub_uptodate">नवीनतम आवृत्ती · v%1$s</string>
+    <string name="upd_hub_available">नवीन आवृत्ती उपलब्ध · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · इंटरनेट कनेक्शन नाही</string>
+    <string name="upd_hub_tap_install">सध्याची v%1$s · इंस्टॉल करण्यासाठी टॅप करा</string>
+    <string name="upd_hub_offline_sub">अ‍ॅप पूर्णपणे ऑफलाइन चालते</string>
 </resources>

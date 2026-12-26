@@ -278,7 +278,7 @@
     <string name="err_share_app">Impossible de préparer le fichier</string>
     <string name="privacy">Confidentialité</string>
     <string name="privacy_sub">Gratuit, sans pub, sans télémétrie ni réseau en arrière-plan</string>
-    <string name="privacy_text">Zenkai est entièrement gratuit : sans publicité, achat ni abonnement. Il ne collecte aucune donnée analytique et n\'effectue jamais de requête réseau en arrière-plan. Internet n\'est utilisé que lorsque vous appuyez manuellement sur Vérifier les mises à jour ou Télécharger depuis GitHub Releases officiel. Vos enregistrements et captures restent sur votre téléphone. Le microphone et la caméra ne fonctionnent que pendant l\'enregistrement, lorsque vous les activez, et une notification l\'indique toujours.</string>
+    <string name="privacy_text">Zenkai est entièrement gratuit : sans publicité, achat ni abonnement. Il ne collecte aucune donnée analytique et n\'exécute aucun service réseau en arrière-plan. Internet est utilisé uniquement pour vérifier GitHub Releases à l\'ouverture de l\'onglet Assistance (avec cache) ou lors du téléchargement. Vos enregistrements restent sur votre téléphone.</string>
     <string name="no_errors">Aucune erreur pour le moment</string>
     <string name="reset_sub">Les enregistrements sont conservés</string>
     <string name="fps_screen">%1$d FPS — l\'écran affiche au maximum %2$d Hz, il n\'y aurait pas plus de nouvelles images</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">Microphone occupé ou autorisation refusée</string>
     <string name="open_with">Ouvrir dans une autre appli</string>
     <string name="updates_title">Mises à jour</string>
-    <string name="updates_sub">Vérification manuelle et installation vérifiée depuis GitHub</string>
+    <string name="updates_sub">Versions vérifiées depuis GitHub officiel</string>
     <string name="upd_installed">Installée : %1$s (build %2$d)</string>
-    <string name="upd_idle_hint">Le réseau n\'est utilisé que lorsque vous appuyez sur Vérifier les mises à jour ou Télécharger. Aucune vérification en arrière-plan.</string>
+    <string name="upd_idle_hint">Le réseau n\'est utilisé qu\'à l\'ouverture de la section Mises à jour dans Assistance ou lors du téléchargement depuis GitHub.</string>
     <string name="upd_checking">Vérification sur GitHub Releases…</string>
     <string name="upd_up_to_date">Vous disposez de la dernière version</string>
     <string name="upd_latest_info">Dernière stable : %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">Vérification manuelle</string>
     <string name="upd_badge_ready">Prête à installer</string>
     <string name="upd_badge_error">Échec de vérification</string>
+    <string name="upd_pill_uptodate">À jour</string>
+    <string name="upd_pill_new">Nouvelle %1$s</string>
+    <string name="upd_pill_checking">Vérification…</string>
+    <string name="upd_pill_offline">Hors ligne</string>
+    <string name="upd_hub_uptodate">Version à jour · v%1$s</string>
+    <string name="upd_hub_available">Nouvelle version disponible · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · Aucune connexion internet</string>
+    <string name="upd_hub_tap_install">Actuelle v%1$s · appuyer pour installer</string>
+    <string name="upd_hub_offline_sub">L\'application fonctionne entièrement hors ligne</string>
 </resources>

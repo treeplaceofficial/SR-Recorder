@@ -278,7 +278,7 @@
     <string name="err_share_app">فائل تیار نہیں کی جا سکی</string>
     <string name="privacy">رازداری</string>
     <string name="privacy_sub">مفت، بغیر اشتہارات، اینالیٹکس یا پس منظر کے نیٹ ورک کے</string>
-    <string name="privacy_text">Zenkai مکمل طور پر مفت ہے: کوئی اشتہارات، خریداری یا سبسکرپشن نہیں۔ یہ کوئی اینالیٹکس جمع نہیں کرتا اور کبھی پس منظر میں نیٹ ورک درخواستیں نہیں بھیجتا۔ انٹرنیٹ صرف تب استعمال ہوتا ہے جب آپ دستی طور پر «اپ ڈیٹس چیک کریں» یا سرکاری GitHub Releases سے «ڈاؤن لوڈ» پر ٹیپ کریں۔ ریکارڈنگز اور اسکرین شاٹس آپ کے فون پر رہتے ہیں۔ مائیکروفون اور کیمرہ صرف ریکارڈنگ کے دوران کام کرتے ہیں جب آپ انہیں آن کریں، اور ایک اطلاع ہمیشہ یہ دکھاتی ہے۔</string>
+    <string name="privacy_text">Zenkai مکمل طور پر مفت ہے: کوئی اشتہارات، خریداری یا سبسکرپشن نہیں۔ یہ کوئی اینالیٹکس جمع نہیں کرتا اور پس منظر میں نیٹ ورک سروسز نہیں چلاتا۔ انٹرنیٹ صرف سپورٹ ٹیب کھولنے پر (کیش کے ساتھ) یا GitHub Releases سے اپڈیٹ چیک/ڈاؤن لوڈ کرنے کے لیے استعمال ہوتا ہے۔ ریکارڈنگز آپ کے فون پر ہی رہتی ہیں۔</string>
     <string name="no_errors">اب تک کوئی خرابی نہیں</string>
     <string name="reset_sub">ریکارڈنگز محفوظ رہتی ہیں</string>
     <string name="fps_screen">%1$d FPS — اسکرین زیادہ سے زیادہ %2$d Hz دکھاتی ہے، اس سے زیادہ نئے فریمز نہیں ہوں گے</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">مائیکروفون مصروف ہے یا اجازت مسترد کر دی گئی</string>
     <string name="open_with">دوسری ایپ میں کھولیں</string>
     <string name="updates_title">اپ ڈیٹس</string>
-    <string name="updates_sub">GitHub سے دستی جانچ اور تصدیق شدہ انسٹال</string>
+    <string name="updates_sub">آفیشل GitHub سے تصدیق شدہ ریلیزز</string>
     <string name="upd_installed">انسٹال شدہ: %1$s (بلڈ %2$d)</string>
-    <string name="upd_idle_hint">نیٹ ورک صرف تب استعمال ہوتا ہے جب آپ «اپ ڈیٹس چیک کریں» یا «ڈاؤن لوڈ» پر ٹیپ کریں۔ پس منظر میں کوئی جانچ نہیں ہوتی۔</string>
+    <string name="upd_idle_hint">نیٹ ورک صرف سپورٹ میں اپڈیٹس کھولنے یا GitHub سے ڈاؤن لوڈ کرنے پر استعمال ہوتا ہے۔ پس منظر میں کوئی درخواست نہیں۔</string>
     <string name="upd_checking">GitHub Releases چیک ہو رہا ہے…</string>
     <string name="upd_up_to_date">آپ کے پاس تازہ ترین ورژن ہے</string>
     <string name="upd_latest_info">تازہ ترین مستحکم ورژن: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">دستی جانچ</string>
     <string name="upd_badge_ready">انسٹال کے لیے تیار</string>
     <string name="upd_badge_error">جانچ ناکام</string>
+    <string name="upd_pill_uptodate">اپ ٹو ڈیٹ</string>
+    <string name="upd_pill_new">نیا %1$s</string>
+    <string name="upd_pill_checking">جانچ جاری ہے…</string>
+    <string name="upd_pill_offline">آف لائن</string>
+    <string name="upd_hub_uptodate">تازہ ترین ورژن · v%1$s</string>
+    <string name="upd_hub_available">نیا ورژن دستیاب ہے · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · انٹرنیٹ کنکشن نہیں ہے</string>
+    <string name="upd_hub_tap_install">موجودہ v%1$s · انسٹال کرنے کے لیے ٹیپ کریں</string>
+    <string name="upd_hub_offline_sub">ایپ مکمل طور پر آف لائن کام کرتی ہے</string>
 </resources>

@@ -278,7 +278,7 @@
     <string name="err_share_app">Impossibile preparare il file</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_sub">Gratuita, senza pubblicità, analisi o rete in background</string>
-    <string name="privacy_text">Zenkai è completamente gratuita: nessuna pubblicità, acquisto o abbonamento. Non raccoglie dati analitici e non effettua mai richieste di rete in background. Internet viene usato solo quando tocchi manualmente Controlla aggiornamenti o Scarica dalle release ufficiali di GitHub. Registrazioni e screenshot restano sul tuo telefono. Microfono e fotocamera funzionano solo durante la registrazione, quando li hai attivati, ed è sempre indicato da una notifica.</string>
+    <string name="privacy_text">Zenkai è completamente gratuito: nessuna pubblicità, acquisto o abbonamento. Non raccoglie analisi e non esegue servizi di rete in background. Internet è usato solo per controllare GitHub Releases aprendo la scheda Supporto (con cache) o scaricando gli aggiornamenti. Le registrazioni restano sul telefono.</string>
     <string name="no_errors">Nessun errore finora</string>
     <string name="reset_sub">Le registrazioni restano</string>
     <string name="fps_screen">%1$d FPS — lo schermo arriva al massimo a %2$d Hz, non ci sarebbero altri nuovi fotogrammi</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">Microfono occupato o autorizzazione negata</string>
     <string name="open_with">Apri con un\'altra app</string>
     <string name="updates_title">Aggiornamenti</string>
-    <string name="updates_sub">Controllo manuale e installazione verificata da GitHub</string>
+    <string name="updates_sub">Versioni verificate da GitHub ufficiale</string>
     <string name="upd_installed">Installata: %1$s (build %2$d)</string>
-    <string name="upd_idle_hint">La rete viene usata solo quando tocchi Controlla aggiornamenti o Scarica. Nessun controllo in background.</string>
+    <string name="upd_idle_hint">La rete viene usata solo aprendo la sezione aggiornamenti in Supporto o scaricando da GitHub. Nessun polling in background.</string>
     <string name="upd_checking">Controllo GitHub Releases…</string>
     <string name="upd_up_to_date">Hai già l\'ultima versione</string>
     <string name="upd_latest_info">Ultima stabile: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">Controllo manuale</string>
     <string name="upd_badge_ready">Pronto per l\'installazione</string>
     <string name="upd_badge_error">Controllo fallito</string>
+    <string name="upd_pill_uptodate">Aggiornata</string>
+    <string name="upd_pill_new">Nuova %1$s</string>
+    <string name="upd_pill_checking">Controllo…</string>
+    <string name="upd_pill_offline">Offline</string>
+    <string name="upd_hub_uptodate">Versione aggiornata · v%1$s</string>
+    <string name="upd_hub_available">Nuova versione disponibile · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · Nessuna connessione internet</string>
+    <string name="upd_hub_tap_install">Attuale v%1$s · tocca per installare</string>
+    <string name="upd_hub_offline_sub">L\'app funziona completamente offline</string>
 </resources>

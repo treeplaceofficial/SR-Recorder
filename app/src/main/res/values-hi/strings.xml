@@ -278,7 +278,7 @@
     <string name="err_share_app">फ़ाइल तैयार नहीं की जा सकी</string>
     <string name="privacy">गोपनीयता</string>
     <string name="privacy_sub">मुफ़्त, कोई विज्ञापन, एनालिटिक्स या बैकग्राउंड नेटवर्क नहीं</string>
-    <string name="privacy_text">Zenkai पूरी तरह से मुफ़्त है: कोई विज्ञापन, ख़रीदारी या सदस्यता नहीं। यह कोई एनालिटिक्स एकत्र नहीं करता और कभी बैकग्राउंड नेटवर्क अनुरोध नहीं चलाता। इंटरनेट का उपयोग केवल तभी होता है जब आप मैन्युअल रूप से अपडेट जांचें या आधिकारिक GitHub Releases से डाउनलोड पर टैप करते हैं। रिकॉर्डिंग और स्क्रीनशॉट आपके फ़ोन पर ही रहते हैं। माइक्रोफ़ोन और कैमरा केवल रिकॉर्डिंग के दौरान काम करते हैं, जब आपने उन्हें चालू किया हो, और सूचना हमेशा इसे दिखाती है।</string>
+    <string name="privacy_text">Zenkai पूरी तरह मुफ़्त है: कोई विज्ञापन, खरीदारी या सब्सक्रिप्शन नहीं। यह कोई एनालिटिक्स एकत्र नहीं करता और बैकग्राउंड नेटवर्क सेवाएं नहीं चलाता। इंटरनेट का उपयोग केवल सहायता टैब खोलने पर (कैश्ड) या GitHub Releases से अपडेट जाँचने/डाउनलोड करने के लिए होता है। रिकॉर्डिंग और स्क्रीनशॉट केवल आपके फ़ोन पर रहते हैं।</string>
     <string name="no_errors">अब तक कोई त्रुटि नहीं</string>
     <string name="reset_sub">रिकॉर्डिंग सुरक्षित रहेंगी</string>
     <string name="fps_screen">%1$d FPS — स्क्रीन अधिकतम %2$d Hz दिखाती है, इससे अधिक नए फ़्रेम नहीं होंगे</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">माइक्रोफ़ोन व्यस्त या अनुमति अस्वीकृत</string>
     <string name="open_with">अन्य ऐप में खोलें</string>
     <string name="updates_title">अपडेट</string>
-    <string name="updates_sub">GitHub से मैन्युअल जांच और सत्यापित इंस्टॉल</string>
+    <string name="updates_sub">आधिकारिक GitHub से सत्यापित रिलीज़</string>
     <string name="upd_installed">इंस्टॉल किया गया: %1$s (बिल्ड %2$d)</string>
-    <string name="upd_idle_hint">नेटवर्क का उपयोग केवल तभी होता है जब आप अपडेट जांचें या डाउनलोड पर टैप करते हैं। कोई बैकग्राउंड पोलिंग नहीं।</string>
+    <string name="upd_idle_hint">नेटवर्क का उपयोग केवल सहायता अपडेट अनुभाग खोलने या GitHub से डाउनलोड करने पर होता है। कोई बैकग्राउंड पोलिंग नहीं।</string>
     <string name="upd_checking">GitHub Releases की जांच हो रही है…</string>
     <string name="upd_up_to_date">आपके पास नवीनतम संस्करण है</string>
     <string name="upd_latest_info">नवीनतम स्थिर संस्करण: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">मैन्युअल जांच</string>
     <string name="upd_badge_ready">इंस्टॉल के लिए तैयार</string>
     <string name="upd_badge_error">जांच विफल</string>
+    <string name="upd_pill_uptodate">अद्यतित</string>
+    <string name="upd_pill_new">नया %1$s</string>
+    <string name="upd_pill_checking">जाँच रहा है…</string>
+    <string name="upd_pill_offline">ऑफ़लाइन</string>
+    <string name="upd_hub_uptodate">नवीनतम संस्करण · v%1$s</string>
+    <string name="upd_hub_available">नया संस्करण उपलब्ध · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · इंटरनेट कनेक्शन नहीं</string>
+    <string name="upd_hub_tap_install">वर्तमान v%1$s · इंस्टॉल करने के लिए टैप करें</string>
+    <string name="upd_hub_offline_sub">ऐप पूरी तरह ऑफ़लाइन काम करता है</string>
 </resources>

@@ -278,7 +278,7 @@
     <string name="err_share_app">Datei konnte nicht vorbereitet werden</string>
     <string name="privacy">Datenschutz</string>
     <string name="privacy_sub">Kostenlos, ohne Werbung, Analyse oder Hintergrund-Netzwerk</string>
-    <string name="privacy_text">Zenkai ist vollständig kostenlos: keine Werbung, Käufe oder Abos. Es sammelt keine Analysedaten und führt niemals Netzwerkanfragen im Hintergrund aus. Das Internet wird nur genutzt, wenn du manuell auf „Nach Updates suchen“ oder „Herunterladen“ über offizielle GitHub Releases tippst. Aufnahmen und Screenshots bleiben auf deinem Gerät. Mikrofon und Kamera arbeiten nur während einer Aufnahme, wenn du sie aktiviert hast, und eine Benachrichtigung weist immer darauf hin.</string>
+    <string name="privacy_text">Zenkai ist völlig kostenlos: keine Werbung, Käufe oder Abos. Es sammelt keine Analysedaten und nutzt keine Hintergrund-Netzwerkdienste. Internet wird nur beim Öffnen des Support-Tabs (zwischengespeichert) oder beim Prüfen/Herunterladen von GitHub Releases verwendet. Aufnahmen bleiben auf deinem Gerät.</string>
     <string name="no_errors">Bisher keine Fehler</string>
     <string name="reset_sub">Aufnahmen bleiben erhalten</string>
     <string name="fps_screen">%1$d FPS — der Bildschirm zeigt höchstens %2$d Hz, es gäbe nicht mehr neue Bilder</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">Mikrofon belegt oder Berechtigung verweigert</string>
     <string name="open_with">In anderer App öffnen</string>
     <string name="updates_title">Updates</string>
-    <string name="updates_sub">Manuelle Prüfung und verifizierte Installation von GitHub</string>
+    <string name="updates_sub">Verifizierte Releases vom offiziellen GitHub</string>
     <string name="upd_installed">Installiert: %1$s (Build %2$d)</string>
-    <string name="upd_idle_hint">Das Netzwerk wird nur genutzt, wenn du auf „Nach Updates suchen“ oder „Herunterladen“ tippst. Keine Hintergrundabfragen.</string>
+    <string name="upd_idle_hint">Das Netzwerk wird nur beim Öffnen des Update-Bereichs unter Support oder beim Download von GitHub genutzt. Kein Hintergrund-Polling.</string>
     <string name="upd_checking">GitHub Releases werden geprüft…</string>
     <string name="upd_up_to_date">Du hast die neueste Version</string>
     <string name="upd_latest_info">Neueste stabile Version: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">Manuelle Prüfung</string>
     <string name="upd_badge_ready">Bereit zur Installation</string>
     <string name="upd_badge_error">Prüfung fehlgeschlagen</string>
+    <string name="upd_pill_uptodate">Aktuell</string>
+    <string name="upd_pill_new">Neu %1$s</string>
+    <string name="upd_pill_checking">Prüfe…</string>
+    <string name="upd_pill_offline">Offline</string>
+    <string name="upd_hub_uptodate">Aktuelle Version · v%1$s</string>
+    <string name="upd_hub_available">Neue Version verfügbar · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · Keine Internetverbindung</string>
+    <string name="upd_hub_tap_install">Aktuell v%1$s · zum Installieren tippen</string>
+    <string name="upd_hub_offline_sub">App funktioniert vollständig offline</string>
 </resources>

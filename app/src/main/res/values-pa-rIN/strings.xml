@@ -278,7 +278,7 @@
     <string name="err_share_app">ਫ਼ਾਈਲ ਤਿਆਰ ਨਹੀਂ ਹੋ ਸਕੀ</string>
     <string name="privacy">ਗੋਪਨੀਯਤਾ</string>
     <string name="privacy_sub">ਮੁਫ਼ਤ, ਕੋਈ ਵਿਗਿਆਪਨ, ਐਨਾਲਿਟਿਕਸ ਜਾਂ ਬੈਕਗ੍ਰਾਊਂਡ ਨੈੱਟਵਰਕ ਨਹੀਂ</string>
-    <string name="privacy_text">Zenkai ਪੂਰੀ ਤਰ੍ਹਾਂ ਮੁਫ਼ਤ ਹੈ: ਕੋਈ ਵਿਗਿਆਪਨ, ਖ਼ਰੀਦਦਾਰੀ ਜਾਂ ਸਬਸਕ੍ਰਿਪਸ਼ਨ ਨਹੀਂ। ਇਹ ਕੋਈ ਐਨਾਲਿਟਿਕਸ ਇਕੱਠਾ ਨਹੀਂ ਕਰਦੀ ਅਤੇ ਕਦੇ ਬੈਕਗ੍ਰਾਊਂਡ ਨੈੱਟਵਰਕ ਬੇਨਤੀਆਂ ਨਹੀਂ ਚਲਾਉਂਦੀ। ਇੰਟਰਨੈੱਟ ਸਿਰਫ਼ ਉਦੋਂ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ ਜਦੋਂ ਤੁਸੀਂ ਖ਼ੁਦ ਅੱਪਡੇਟ ਜਾਂਚੋ ਜਾਂ ਅਧਿਕਾਰਤ GitHub Releases ਤੋਂ ਡਾਊਨਲੋਡ \'ਤੇ ਟੈਪ ਕਰਦੇ ਹੋ। ਰਿਕਾਰਡਿੰਗਾਂ ਅਤੇ ਸਕ੍ਰੀਨਸ਼ਾਟ ਤੁਹਾਡੇ ਫ਼ੋਨ \'ਤੇ ਹੀ ਰਹਿੰਦੇ ਹਨ। ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਅਤੇ ਕੈਮਰਾ ਸਿਰਫ਼ ਰਿਕਾਰਡਿੰਗ ਦੌਰਾਨ, ਤੁਹਾਡੇ ਚਾਲੂ ਕਰਨ \'ਤੇ ਹੀ ਕੰਮ ਕਰਦੇ ਹਨ, ਅਤੇ ਸੂਚਨਾ ਹਮੇਸ਼ਾ ਇਸ ਨੂੰ ਦਿਖਾਉਂਦੀ ਹੈ।</string>
+    <string name="privacy_text">Zenkai ਪੂਰੀ ਤਰ੍ਹਾਂ ਮੁਫ਼ਤ ਹੈ: ਕੋਈ ਵਿਗਿਆਪਨ, ਖਰੀਦਦਾਰੀ ਜਾਂ ਸਬਸਕ੍ਰਿਪਸ਼ਨ ਨਹੀਂ। ਇਹ ਕੋਈ ਐਨਾਲਿਟਿਕਸ ਇਕੱਠਾ ਨਹੀਂ ਕਰਦਾ ਅਤੇ ਬੈਕਗ੍ਰਾਊਂਡ ਨੈੱਟਵਰਕ ਸੇਵਾਵਾਂ ਨਹੀਂ ਚਲਾਉਂਦਾ। ਇੰਟਰਨੈੱਟ ਸਿਰਫ਼ ਸਹਾਇਤਾ ਟੈਬ ਖੋਲ੍ਹਣ (ਕੈਸ਼ ਸਮੇਤ) ਜਾਂ GitHub Releases ਤੋਂ ਅੱਪਡੇਟ ਡਾਊਨਲੋਡ ਕਰਨ ਵੇਲੇ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ।</string>
     <string name="no_errors">ਹੁਣ ਤੱਕ ਕੋਈ ਤਰੁੱਟੀ ਨਹੀਂ</string>
     <string name="reset_sub">ਰਿਕਾਰਡਿੰਗਾਂ ਸੁਰੱਖਿਅਤ ਰਹਿਣਗੀਆਂ</string>
     <string name="fps_screen">%1$d FPS — ਸਕ੍ਰੀਨ ਵੱਧ ਤੋਂ ਵੱਧ %2$d Hz ਦਿਖਾਉਂਦੀ ਹੈ, ਇਸ ਤੋਂ ਵੱਧ ਨਵੇਂ ਫ਼੍ਰੇਮ ਨਹੀਂ ਹੋਣਗੇ</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਵਿਅਸਤ ਜਾਂ ਇਜਾਜ਼ਤ ਨਹੀਂ</string>
     <string name="open_with">ਕਿਸੇ ਹੋਰ ਐਪ ਵਿੱਚ ਖੋਲ੍ਹੋ</string>
     <string name="updates_title">ਅੱਪਡੇਟ</string>
-    <string name="updates_sub">GitHub ਤੋਂ ਹੱਥੀਂ ਜਾਂਚ ਅਤੇ ਪ੍ਰਮਾਣਿਤ ਇੰਸਟਾਲ</string>
+    <string name="updates_sub">ਅਧਿਕਾਰਤ GitHub ਤੋਂ ਪ੍ਰਮਾਣਿਤ ਰੀਲੀਜ਼</string>
     <string name="upd_installed">ਇੰਸਟਾਲ: %1$s (ਬਿਲਡ %2$d)</string>
-    <string name="upd_idle_hint">ਨੈੱਟਵਰਕ ਸਿਰਫ਼ ਤਦ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ ਜਦੋਂ ਤੁਸੀਂ ਅੱਪਡੇਟ ਜਾਂਚੋ ਜਾਂ ਡਾਊਨਲੋਡ \'ਤੇ ਟੈਪ ਕਰਦੇ ਹੋ। ਕੋਈ ਬੈਕਗ੍ਰਾਊਂਡ ਜਾਂਚ ਨਹੀਂ।</string>
+    <string name="upd_idle_hint">ਨੈੱਟਵਰਕ ਸਿਰਫ਼ ਸਹਾਇਤਾ ਵਿੱਚ ਅੱਪਡੇਟ ਖੋਲ੍ਹਣ ਜਾਂ GitHub ਤੋਂ ਡਾਊਨਲੋਡ ਕਰਨ ਵੇਲੇ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ। ਕੋਈ ਬੈਕਗ੍ਰਾਊਂਡ ਪੋਲਿੰਗ ਨਹੀਂ।</string>
     <string name="upd_checking">GitHub Releases ਦੀ ਜਾਂਚ ਹੋ ਰਹੀ ਹੈ…</string>
     <string name="upd_up_to_date">ਤੁਹਾਡੇ ਕੋਲ ਸਭ ਤੋਂ ਨਵਾਂ ਵਰਜਨ ਹੈ</string>
     <string name="upd_latest_info">ਨਵੀਨਤਮ ਸਥਿਰ: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">ਹੱਥੀਂ ਜਾਂਚ</string>
     <string name="upd_badge_ready">ਇੰਸਟਾਲ ਲਈ ਤਿਆਰ</string>
     <string name="upd_badge_error">ਜਾਂਚ ਅਸਫਲ</string>
+    <string name="upd_pill_uptodate">ਅੱਪ-ਟੂ-ਡੇਟ</string>
+    <string name="upd_pill_new">ਨਵਾਂ %1$s</string>
+    <string name="upd_pill_checking">ਜਾਂਚ ਜਾਰੀ…</string>
+    <string name="upd_pill_offline">ਆਫ਼ਲਾਈਨ</string>
+    <string name="upd_hub_uptodate">ਨਵੀਨਤਮ ਸੰਸਕਰਣ · v%1$s</string>
+    <string name="upd_hub_available">ਨਵਾਂ ਸੰਸਕਰਣ ਉਪਲਬਧ · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · ਇੰਟਰਨੈੱਟ ਕਨੈਕਸ਼ਨ ਨਹੀਂ</string>
+    <string name="upd_hub_tap_install">ਮੌਜੂਦਾ v%1$s · ਇੰਸਟਾਲ ਕਰਨ ਲਈ ਟੈਪ ਕਰੋ</string>
+    <string name="upd_hub_offline_sub">ਐਪ ਪੂਰੀ ਤਰ੍ਹਾਂ ਆਫ਼ਲਾਈਨ ਕੰਮ ਕਰਦੀ ਹੈ</string>
 </resources>
