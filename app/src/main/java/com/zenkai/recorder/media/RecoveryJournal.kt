@@ -50,10 +50,21 @@ object RecoveryJournal {
      * File-backed journal store. Separated from [Context] for deterministic unit testing.
      */
     internal class Store(private val file: File) {
+        private val backupFile: File get() = File(file.parentFile, "${file.name}.bak")
+
         fun list(): List<Entry> {
-            if (!file.exists()) return emptyList()
-            val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return emptyList()
-            return parse(text)
+            val primary = readValid(file)
+            if (primary != null) return primary
+            return readValid(backupFile) ?: emptyList()
+        }
+
+        private fun readValid(target: File): List<Entry>? {
+            if (!target.exists() || target.length() == 0L) return null
+            val text = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return null
+            val parsed = parse(text)
+            // Treat non-blank file that yields 0 valid entries as corrupt so backup can recover.
+            if (parsed.isEmpty() && text.isNotBlank()) return null
+            return parsed
         }
 
         fun upsert(entry: Entry) {
@@ -87,14 +98,47 @@ object RecoveryJournal {
         fun pendingBefore(beforeSec: Long): List<Entry> =
             list().filter { it.startedAtSec < beforeSec && it.state != State.QUARANTINED }
 
+        private fun writeSynced(target: File, bytes: ByteArray) {
+            java.io.FileOutputStream(target).use { fos ->
+                fos.write(bytes)
+                fos.flush()
+                runCatching { fos.fd.sync() }
+            }
+        }
+
         private fun save(entries: List<Entry>) {
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, "${file.name}.tmp")
-            val body = format(entries)
-            tmp.writeText(body, Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                // Fallback on filesystems where renameTo does not overwrite an existing target.
-                file.writeText(body, Charsets.UTF_8)
+            val bodyBytes = format(entries).toByteArray(Charsets.UTF_8)
+            // 1. Preserve last known-good journal in .bak before touching primary file.
+            if (file.exists() && file.length() > 0L) {
+                runCatching { writeSynced(backupFile, file.readBytes()) }
+            } else if (entries.isEmpty() && backupFile.exists()) {
+                runCatching { backupFile.delete() }
+            }
+            // 2. Write and fsync temp file.
+            writeSynced(tmp, bodyBytes)
+            // 3. Prefer atomic move; fall back safely while backup stays intact.
+            val moved = runCatching {
+                java.nio.file.Files.move(
+                    tmp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+                true
+            }.getOrElse {
+                tmp.renameTo(file) || runCatching {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
+                    true
+                }.getOrDefault(false)
+            }
+            if (!moved) {
+                writeSynced(file, bodyBytes)
                 runCatching { tmp.delete() }
             }
         }

@@ -42,6 +42,8 @@ internal class SampleQueue(
 
     @Volatile var droppedVideoSamples = 0L
         private set
+    @Volatile var droppedAudioSamples = 0L
+        private set
     @Volatile var peakBytes = 0L
         private set
 
@@ -49,7 +51,7 @@ internal class SampleQueue(
     val sizeItems: Int get() = lock.withLock { queue.size }
 
     /**
-     * Enqueues a sample without blocking on disk I/O.
+     * Enqueues a sample without blocking on disk I/O while strictly enforcing [maxBytes] and [maxItems].
      * Returns true if enqueued, false if the queue is closed or the sample itself had to be dropped.
      */
     fun offer(item: Item): Boolean {
@@ -57,8 +59,14 @@ internal class SampleQueue(
         val accepted = lock.withLock {
             if (closed) return false
             val itemSize = item.data.size.toLong()
+            // Never allow a single pathological sample to breach the hard memory ceiling.
+            if (itemSize > maxBytes || maxItems <= 0) {
+                if (item.isVideo) droppedVideoSamples++ else droppedAudioSamples++
+                notifyOverflow = true
+                return@withLock false
+            }
             while ((currentBytes + itemSize > maxBytes || queue.size >= maxItems) && queue.isNotEmpty()) {
-                val victimIdx = findDropIndex(allowKeyFrame = !item.isVideo || item.isKeyFrame)
+                val victimIdx = findDropIndex(allowKeyFrame = !item.isVideo || item.isKeyFrame, allowAudio = false)
                 if (victimIdx < 0) break
                 val removed = queue.removeAt(victimIdx)
                 currentBytes -= removed.data.size.toLong()
@@ -66,12 +74,27 @@ internal class SampleQueue(
                 notifyOverflow = true
             }
             if (item.isVideo && (currentBytes + itemSize > maxBytes || queue.size >= maxItems)) {
-                // Still no room even after evicting older video samples: drop incoming non-keyframe.
+                // Still no room even after evicting older video samples: drop incoming non-keyframe first.
                 if (!item.isKeyFrame) {
                     droppedVideoSamples++
                     notifyOverflow = true
                     return@withLock false
                 }
+            }
+            // Hard ceiling fallback: if only audio remains and queue is still full (e.g. stalled storage),
+            // evict oldest audio samples so memory and item count never exceed bounds.
+            while ((currentBytes + itemSize > maxBytes || queue.size >= maxItems) && queue.isNotEmpty()) {
+                val victimIdx = findDropIndex(allowKeyFrame = true, allowAudio = true)
+                if (victimIdx < 0) break
+                val removed = queue.removeAt(victimIdx)
+                currentBytes -= removed.data.size.toLong()
+                if (removed.isVideo) droppedVideoSamples++ else droppedAudioSamples++
+                notifyOverflow = true
+            }
+            if (currentBytes + itemSize > maxBytes || queue.size >= maxItems) {
+                if (item.isVideo) droppedVideoSamples++ else droppedAudioSamples++
+                notifyOverflow = true
+                return@withLock false
             }
             queue.addLast(item)
             currentBytes += itemSize
@@ -107,18 +130,20 @@ internal class SampleQueue(
         notEmpty.signalAll()
     }
 
-    private fun findDropIndex(allowKeyFrame: Boolean): Int {
+    private fun findDropIndex(allowKeyFrame: Boolean, allowAudio: Boolean): Int {
         // 1. Prefer oldest non-keyframe video sample.
         for (i in queue.indices) {
             val e = queue[i]
             if (e.isVideo && !e.isKeyFrame) return i
         }
-        // 2. Only if allowed (e.g. incoming audio or newer keyframe), drop oldest video keyframe.
+        // 2. Next, drop oldest video keyframe when permitted.
         if (allowKeyFrame) {
             for (i in queue.indices) {
                 if (queue[i].isVideo) return i
             }
         }
+        // 3. Last resort to enforce hard memory cap: oldest sample (audio).
+        if (allowAudio && queue.isNotEmpty()) return 0
         return -1
     }
 

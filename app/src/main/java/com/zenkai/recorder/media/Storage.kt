@@ -96,12 +96,26 @@ object Storage {
             return when (where) {
                 Item.Where.STORE -> {
                     if (Build.VERSION.SDK_INT >= 29) {
-                        runCatching { ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
+                        val updated = ctx.contentResolver.update(
+                            uri,
+                            ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                            null,
+                            null,
+                        )
+                        if (updated <= 0) {
+                            throw java.io.IOException("MediaStore failed to publish IS_PENDING=0 for $uri (rows=$updated)")
+                        }
                     }
                     uri
                 }
                 Item.Where.TREE -> uri
-                Item.Where.FILE -> scan(ctx, file!!, mime)?.also { Reports.move(ctx, uri, it); uri = it } ?: uri
+                Item.Where.FILE -> {
+                    val f = file ?: throw java.io.IOException("Missing backing file for $uri")
+                    if (!f.exists() || f.length() <= 0L) {
+                        throw java.io.IOException("Backing file is missing or empty after close: ${f.absolutePath}")
+                    }
+                    scan(ctx, f, mime)?.also { Reports.move(ctx, uri, it); uri = it } ?: uri
+                }
             }
         }
 
@@ -296,7 +310,7 @@ object Storage {
             if (free().let { f -> f in 1 until s.statSize + 300L * 1024 * 1024 }) return uri
             val tree = runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(treeStr)) }.getOrNull() ?: return uri
             val stem = name.substringBeforeLast('.')
-            val dstDoc = runCatching { tree.createFile(VIDEO, "${stem}_sr") }.getOrNull() ?: return uri
+            val dstDoc = runCatching { tree.createFile(VIDEO, "${stem}_zk") }.getOrNull() ?: return uri
             val ok = runCatching {
                 ctx.contentResolver.openFileDescriptor(dstDoc.uri, "rw")?.use { d ->
                     Remux.copy(s.fileDescriptor, d.fileDescriptor) && validateFd(d.fileDescriptor, d.statSize)
@@ -481,9 +495,23 @@ object Storage {
                             val uriStr = uri.toString()
                             if (uriStr in handled || uriStr in alreadyQuarantined) continue
                             if (!coll.toString().contains("video")) {
-                                // Pending image stub with 0 bytes can be cleaned up; non-empty images are kept.
-                                val sz = runCatching { ctx.contentResolver.openFileDescriptor(uri, "r")?.use { fd -> fd.statSize } ?: 0L }.getOrDefault(0L)
-                                if (sz <= 0L) runCatching { ctx.contentResolver.delete(uri, null, null) }
+                                // Pending image stub: delete 0-byte stubs, validate and publish readable screenshots.
+                                val imgCheck = runCatching {
+                                    ctx.contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
+                                        val sz = fd.statSize
+                                        if (sz <= 0L) return@use 0
+                                        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        android.graphics.BitmapFactory.decodeFileDescriptor(fd.fileDescriptor, null, opts)
+                                        if (opts.outWidth > 0 && opts.outHeight > 0) 1 else -1
+                                    } ?: 0
+                                }.getOrDefault(-1)
+                                when (imgCheck) {
+                                    0 -> runCatching { ctx.contentResolver.delete(uri, null, null) }
+                                    1 -> runCatching {
+                                        ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                                    }
+                                    // -1: non-empty but unreadable -> leave intact (never silently delete non-empty user data).
+                                }
                                 continue
                             }
                             when (recoverStoreUri(ctx, uri, dname)) {
