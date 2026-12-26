@@ -580,7 +580,7 @@ class CaptureService : LifecycleService() {
                     runCatching {
                         e.next(next, pick, oldFirst, detach = { runCatching { vd?.surface = null }; comp?.release(); comp = null },
                             attach = { s -> attach(e, pick, pl, s) },
-                            done = { ok -> partDone(old, ok) })
+                            done = { ok, timedOut -> partDone(old, ok, timedOut) })
                     }
                 }
                 if (went.isSuccess) {
@@ -844,8 +844,15 @@ class CaptureService : LifecycleService() {
      * - If non-empty and unplayable, leaves the file intact on disk and marks it QUARANTINED in RecoveryJournal.
      * - Only truly empty (0-byte) files are discarded.
      */
-    private fun finalizeOutput(o: Storage.Out, ok: Boolean, progress: (Float) -> Unit = {}): Uri? {
+    private fun finalizeOutput(o: Storage.Out, ok: Boolean, writerAlive: Boolean = false, progress: (Float) -> Unit = {}): Uri? {
         val origUri = o.uri.toString()
+        if (writerAlive) {
+            // mux-writer or encoder stop timed out and may still hold/write o.pfd:
+            // NEVER run MediaExtractor, Mp4Duration.patch, Storage.classic, commit, or discard concurrently.
+            Log.e(TAG, "skipping finalizeOutput while writer thread is still alive; leaving file quarantined for next-start recovery")
+            com.zenkai.recorder.media.RecoveryJournal.markState(this, origUri, com.zenkai.recorder.media.RecoveryJournal.State.QUARANTINED)
+            return null
+        }
         com.zenkai.recorder.media.RecoveryJournal.markState(this, origUri, com.zenkai.recorder.media.RecoveryJournal.State.FINALIZING)
         val playable = o.playable()
         if (playable) {
@@ -862,10 +869,9 @@ class CaptureService : LifecycleService() {
                 com.zenkai.recorder.media.RecoveryJournal.complete(this, finalOut.uri.toString())
                 return committed
             }
-            if (finalOut.hasData()) {
-                finalOut.abandonForRecovery()
-                com.zenkai.recorder.media.RecoveryJournal.markState(this, finalOut.uri.toString(), com.zenkai.recorder.media.RecoveryJournal.State.QUARANTINED)
-            }
+            // commit() failed: preserve file intact for recovery (abandonForRecovery works because done stays false on commit failure).
+            finalOut.abandonForRecovery()
+            com.zenkai.recorder.media.RecoveryJournal.markState(this, finalOut.uri.toString(), com.zenkai.recorder.media.RecoveryJournal.State.QUARANTINED)
             return null
         }
         if (o.hasData()) {
@@ -892,11 +898,11 @@ class CaptureService : LifecycleService() {
         com.zenkai.recorder.core.Phone.Running.set(this, next.uri)
         trackOutput(next)
         log.event("part", parts)
-        e.rotate(next) { ok -> partDone(old, ok) }
+        e.rotate(next) { ok, timedOut -> partDone(old, ok, timedOut) }
     }
 
-    private fun partDone(o: Storage.Out, ok: Boolean) {
-        val uri = finalizeOutput(o, ok)
+    private fun partDone(o: Storage.Out, ok: Boolean, writerAlive: Boolean = false) {
+        val uri = finalizeOutput(o, ok, writerAlive)
         if (uri != null) main.post {
             Rec.set(null) { it.copy(parts = it.parts + 1, lastSaved = uri) }
             toast(getString(R.string.part_saved, Rec.state.value.parts))
@@ -1083,7 +1089,10 @@ class CaptureService : LifecycleService() {
                 Thread({
                     done.complete(runCatching { e?.stop() ?: false }.onFailure { Crash.note(this@CaptureService, "engine stop", it) }.getOrDefault(false))
                 }, "rec-stop").start()
-                val ok = withTimeoutOrNull(25_000) { done.await() } ?: false.also { Log.w(TAG, "the encoder did not stop in time") }
+                val stopResult = withTimeoutOrNull(25_000) { done.await() }
+                if (stopResult == null) Log.w(TAG, "the encoder did not stop in time")
+                val ok = stopResult == true
+                val writerAlive = (stopResult == null) || ((e as? CodecEngine)?.writerTimedOut == true)
                 runCatching { mp?.unregisterCallback(projectionCallback) }
                 runCatching { mp?.stop() }
                 if (o != null) {
@@ -1091,7 +1100,7 @@ class CaptureService : LifecycleService() {
                     // The crash-safe journal becomes an ordinary MP4 that every app opens and seeks in.
                     val shown = java.util.concurrent.atomic.AtomicInteger(-1)
                     // The copy never waits for the notification: it only posts a new percent.
-                    saved = finalizeOutput(o, ok) { part ->
+                    saved = finalizeOutput(o, ok, writerAlive) { part ->
                         val pct = (part * 100).toInt()
                         if (shown.getAndSet(pct) != pct) main.post { notify(savingNotification(part)) }
                     }
@@ -1130,6 +1139,7 @@ class CaptureService : LifecycleService() {
         log.event("rates", "%.1f".format(java.util.Locale.US, r.avg), r.min, r.usual, r.near30, r.near60, r.near90, r.near120, r.above)
         if (strict) log.event("repeats", "%.1f".format(java.util.Locale.US, r.repeats), comp?.missed ?: 0)
         if (e.droppedVideoSamples > 0) log.event("queue_drop", e.droppedVideoSamples.toInt())
+        if (e.droppedAudioSamples > 0) log.event("audio_drop", e.droppedAudioSamples.toInt())
         if (e.nonMonotonicPts > 0) log.event("pts_fix", e.nonMonotonicPts.toInt())
     }
 

@@ -1,5 +1,13 @@
 # История версий Zenkai
 
+## 1.4.4 — 26.12.2026
+
+- **Повторный глубокий аудит — исправление скрытых P0/P2-дефектов:**
+  - **`RecoveryJournal` (P0):** устранён баг воскрешения последней удалённой записи из `.bak` (введён заголовок `#ZENKAI_JOURNAL_V1` для отличия легитимно пустого журнала от 0-байтового обрыва, а устаревший `.bak` удаляется при очистке журнала; подтверждено TDD-тестом `removingLastEntryDoesNotResurrectStaleEntryFromBackup`).
+  - **`Mux.stop()` + `CaptureService.finalizeOutput()` (P0):** добавлен флаг `writerTimedOut` на `Mux`/`CodecEngine` и проверка таймаута `stopRecording()`; если `mux-writer` всё ещё жив, `finalizeOutput()` больше не запускает `MediaExtractor`, `Mp4Duration.patch()`, `Storage.classic()`, `commit()` или `discard()` поверх активного дескриптора — файл безопасно остаётся на диске в состоянии `QUARANTINED`.
+  - **`Storage.Out.commit()` (P0):** разделены флаги `pfdClosed` и `done` — флаг `done` выставляется только после подтверждённого успеха `commit()`, поэтому при ошибке публикации `IS_PENDING = 0` вызовы `discard()` и `abandonForRecovery()` в блоках `catch` работают корректно.
+  - **`CodecEngine` + `CaptureService.summary()` (P2):** потери аудиосемплов (`droppedAudioSamples`) при экстремальном переполнении очереди теперь фиксируются в диагностике (`audio_drop`).
+
 ## 1.4.3 — 26.12.2026
 
 - **Исправления критических проблем (P0):**

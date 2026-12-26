@@ -269,7 +269,9 @@ class CodecEngine(
     /** The storage was too slow and the bitrate went down to this (or stayed unchanged if auto-adaptation is off). */
     var onOverflow: ((Int) -> Unit)? = null
     val droppedVideoSamples: Long get() = mux.m.droppedVideoSamples
+    val droppedAudioSamples: Long get() = mux.m.droppedAudioSamples
     val nonMonotonicPts: Long get() = mux.m.nonMonotonicPts
+    val writerTimedOut: Boolean get() = ::mux.isInitialized && mux.m.writerTimedOut
 
     private fun guard(m: Mux) {
         m.onBroken = { e -> if (!stopping) onBroken?.invoke(e) }
@@ -302,9 +304,9 @@ class CodecEngine(
 
     /**
      * The next file takes over at once; the one before is finished on its own thread.
-     * [done] gets whether the finished file is complete.
+     * [done] gets (complete, writerTimedOut).
      */
-    fun rotate(next: Storage.Out, done: (Boolean) -> Unit) {
+    fun rotate(next: Storage.Out, done: (Boolean, Boolean) -> Unit) {
         val old = mux.m
         val m = old.successor(next.pfd.fileDescriptor)
         mux.m = m
@@ -312,7 +314,8 @@ class CodecEngine(
         video.ask()
         Thread({
             Thread.sleep(400) // samples already on their way still land in the old file
-            done(old.stop())
+            val ok = old.stop()
+            done(ok, old.writerTimedOut)
         }, "rec-rotate").start()
     }
 
@@ -322,7 +325,7 @@ class CodecEngine(
      * The old file is finished on its own thread. Throws when the new encoder does not start: then nothing has changed,
      * except that the old encoder is closed when [oldFirst] is set.
      */
-    fun next(o: Storage.Out, p: Pick, oldFirst: Boolean, detach: () -> Unit, attach: (Surface) -> Unit, done: (Boolean) -> Unit) {
+    fun next(o: Storage.Out, p: Pick, oldFirst: Boolean, detach: () -> Unit, attach: (Surface) -> Unit, done: (Boolean, Boolean) -> Unit) {
         val old = video
         val oldMux = mux.m
         if (oldFirst || old.dead) { detach(); old.close() }
@@ -336,7 +339,8 @@ class CodecEngine(
         Thread({
             if (!(oldFirst || old.dead)) old.close()
             Thread.sleep(150)
-            done(oldMux.stop())
+            val ok = oldMux.stop()
+            done(ok, oldMux.writerTimedOut)
         }, "rec-next").start()
     }
 

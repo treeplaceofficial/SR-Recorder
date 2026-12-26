@@ -20,8 +20,8 @@ android {
         applicationId = "com.zenkai.recorder"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10903
-        versionName = "1.4.3"
+        versionCode = 10904
+        versionName = "1.4.4"
     }
     androidResources {
         localeFilters += listOf(
