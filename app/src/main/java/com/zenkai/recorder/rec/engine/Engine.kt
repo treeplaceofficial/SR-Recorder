@@ -294,32 +294,38 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
 
     private val sampleQueue = SampleQueue(onOverflow = { onOverflow?.invoke() })
     private var writerThread: Thread? = null
+    private val released = java.util.concurrent.atomic.AtomicBoolean(false)
 
     val droppedVideoSamples: Long get() = sampleQueue.droppedVideoSamples
+    val droppedAudioSamples: Long get() = sampleQueue.droppedAudioSamples
     val nonMonotonicPts: Long get() = ptsTracks[0].nonMonotonicCount + ptsTracks[1].nonMonotonicCount + ptsTracks[2].nonMonotonicCount
 
-    fun add(kind: Int, format: MediaFormat) = synchronized(stateLock) {
-        if (stopped || ids[kind] >= 0) return
-        formats[kind] = format
-        ids[kind] = try {
-            muxer.add(format)
-        } catch (e: Exception) {
-            // Nothing is written before the first sample: the classic file can still take over.
-            if (muxer !is ClassicSink) {
-                Log.w("Mux", "fragmented MP4 refused ${format.getString(MediaFormat.KEY_MIME)}, using the classic file", e)
-                muxer = ClassicSink(fd)
-                for (k in 0..2) if (k != kind && ids[k] >= 0) ids[k] = muxer.add(formats[k]!!)
+    fun add(kind: Int, format: MediaFormat) {
+        synchronized(stateLock) {
+            if (stopped || ids[kind] >= 0) return
+            formats[kind] = format
+            ids[kind] = try {
                 muxer.add(format)
-            } else throw e
+            } catch (e: Exception) {
+                // Nothing is written before the first sample: the classic file can still take over.
+                if (muxer !is ClassicSink) {
+                    Log.w("Mux", "fragmented MP4 refused ${format.getString(MediaFormat.KEY_MIME)}, using the classic file", e)
+                    muxer = ClassicSink(fd)
+                    for (k in 0..2) if (k != kind && ids[k] >= 0) ids[k] = muxer.add(formats[k]!!)
+                    muxer.add(format)
+                } else throw e
+            }
+            maybeStartLocked()
         }
-        maybeStartLocked()
     }
 
     /** A track that will not come (the sound failed before it began). */
-    fun abandon(kind: Int) = synchronized(stateLock) {
-        if (stopped || started || ids[kind] >= 0) return
-        expected--
-        maybeStartLocked()
+    fun abandon(kind: Int) {
+        synchronized(stateLock) {
+            if (stopped || started || ids[kind] >= 0) return
+            expected--
+            maybeStartLocked()
+        }
     }
 
     /** The next file of the same recording, already knowing every format. */
@@ -426,6 +432,12 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
         if (kind == VIDEO) videoSamples++
     }
 
+    private fun releaseOnce() {
+        if (released.compareAndSet(false, true)) {
+            runCatching { muxer.release() }
+        }
+    }
+
     /** Drains all queued samples on the writer thread and finalizes the container. True when complete. */
     fun stop(): Boolean {
         val wt: Thread?
@@ -439,8 +451,23 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
             earlyBytes = 0
         }
         sampleQueue.close()
+        var writerExited = true
         if (wt != null && wt !== Thread.currentThread()) {
             runCatching { wt.join(WRITER_JOIN_MS) }
+            if (wt.isAlive) {
+                Log.w("Mux", "mux-writer still alive after ${WRITER_JOIN_MS}ms; interrupting")
+                wt.interrupt()
+                runCatching { wt.join(2_000L) }
+                if (wt.isAlive) {
+                    Log.e("Mux", "mux-writer failed to exit after interrupt; aborting finalization to avoid muxer race")
+                    writerExited = false
+                }
+            }
+        }
+        if (!writerExited) {
+            // Do NOT touch muxer.stop() or muxer.release() while writer thread is still inside muxer.write().
+            // Caller (CaptureService.finalizeOutput) will validate/quarantine the file safely.
+            return false
         }
         val ok = try {
             if (wasStarted && videoSamples > 0) {
@@ -460,7 +487,7 @@ class Mux(private val fd: FileDescriptor, tracks: Int, private val fragmented: B
         } catch (e: Exception) {
             Log.e("Mux", "stop", e); false
         }
-        runCatching { muxer.release() }
+        releaseOnce()
         return ok
     }
 }

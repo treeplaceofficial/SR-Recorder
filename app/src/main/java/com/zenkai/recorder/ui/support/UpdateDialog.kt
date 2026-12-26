@@ -72,9 +72,10 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * Manual GitHub Releases updater bottom sheet:
+ * GitHub Releases updater bottom sheet:
  * - One-handed ModalBottomSheet with status badge, structured info card, and full-width pill CTA.
- * - Checks GitHub Releases only on explicit user click.
+ * - Uses cached Support-tab check (12h TTL persisted across restarts) or triggers a check on open if Idle;
+ *   manual re-check and APK download run strictly on user click.
  * - Downloads with real progress & cancellation, verifies SHA-256 + APK signature, then invokes Android installer.
  */
 @OptIn(ExperimentalMaterial3Api::class)

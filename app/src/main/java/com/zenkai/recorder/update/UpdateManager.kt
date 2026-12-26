@@ -26,6 +26,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 object UpdateManager {
     const val CACHE_TTL_MS: Long = 12L * 60L * 60L * 1000L
     const val ERROR_RETRY_COOLDOWN_MS: Long = 30L * 1000L
+    private const val PREF_NAME = "zenkai_update_cache"
+    private const val KEY_LAST_CHECKED_MS = "last_checked_ms"
+    private const val KEY_LAST_UP_TO_DATE_CODE = "last_uptodate_code"
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -38,6 +41,35 @@ object UpdateManager {
 
     private fun updateDir(ctx: Context): File = File(ctx.cacheDir, "updates").apply { mkdirs() }
     private fun apkFile(ctx: Context): File = File(updateDir(ctx), "zenkai_update.apk")
+
+    private fun hydrateCacheIfNeeded(ctx: Context) {
+        if (lastCheckedAtMs > 0L || _state.value !is UpdateState.Idle) return
+        val sp = runCatching { ctx.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE) }.getOrNull() ?: return
+        val savedAt = sp.getLong(KEY_LAST_CHECKED_MS, 0L)
+        val savedCode = sp.getLong(KEY_LAST_UP_TO_DATE_CODE, -1L)
+        val currentCode = ApkVerifier.installedVersionCode(ctx)
+        if (savedAt > 0L && savedCode == currentCode) {
+            lastCheckedAtMs = savedAt
+            if ((System.currentTimeMillis() - savedAt) < CACHE_TTL_MS) {
+                _state.value = UpdateState.UpToDate(null, checkedAtMs = savedAt)
+            }
+        }
+    }
+
+    private fun persistUpToDate(ctx: Context, checkedAtMs: Long, installedCode: Long) {
+        runCatching {
+            ctx.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+                .putLong(KEY_LAST_CHECKED_MS, checkedAtMs)
+                .putLong(KEY_LAST_UP_TO_DATE_CODE, installedCode)
+                .apply()
+        }
+    }
+
+    private fun clearPersistedUpToDate(ctx: Context) {
+        runCatching {
+            ctx.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+    }
 
     /** Pure decision helper for whether opening the Support tab should trigger a cached update check. */
     internal fun shouldAutoCheck(
@@ -61,6 +93,7 @@ object UpdateManager {
 
     /** Lightweight cached check triggered when the user opens the Support tab (never in background). */
     fun checkOnSupportOpen(ctx: Context) {
+        hydrateCacheIfNeeded(ctx)
         if (shouldAutoCheck(_state.value, lastCheckedAtMs, System.currentTimeMillis())) {
             check(ctx)
         }
@@ -98,24 +131,36 @@ object UpdateManager {
                 cleanStalePartials(appCtx)
                 val ua = "Zenkai/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})"
                 val rel = UpdateClient.fetchLatestRelease(ua)
+                val installedCode = ApkVerifier.installedVersionCode(appCtx)
                 if (rel == null) {
-                    _state.value = UpdateState.UpToDate(null)
+                    val now = System.currentTimeMillis()
+                    _state.value = UpdateState.UpToDate(null, checkedAtMs = now)
+                    persistUpToDate(appCtx, now, installedCode)
                     return@launch
                 }
-                val installedCode = ApkVerifier.installedVersionCode(appCtx)
                 val installedName = ApkVerifier.installedVersionName(appCtx).ifEmpty { BuildConfig.VERSION_NAME }
                 val advCode = rel.advertisedVersionCode
                 if (advCode != null) {
                     when (UpdateSecurity.compareVersionCode(advCode, installedCode)) {
-                        UpdateSecurity.VersionComparison.UPGRADE -> _state.value = UpdateState.UpdateAvailable(rel, versionConfirmed = true)
-                        UpdateSecurity.VersionComparison.SAME, UpdateSecurity.VersionComparison.DOWNGRADE -> _state.value = UpdateState.UpToDate(rel)
+                        UpdateSecurity.VersionComparison.UPGRADE -> {
+                            clearPersistedUpToDate(appCtx)
+                            _state.value = UpdateState.UpdateAvailable(rel, versionConfirmed = true)
+                        }
+                        UpdateSecurity.VersionComparison.SAME, UpdateSecurity.VersionComparison.DOWNGRADE -> {
+                            val now = System.currentTimeMillis()
+                            _state.value = UpdateState.UpToDate(rel, checkedAtMs = now)
+                            persistUpToDate(appCtx, now, installedCode)
+                        }
                     }
                 } else {
                     val cmp = UpdateSecurity.compareSemVer(rel.tagName, installedName)
                     if (cmp > 0) {
+                        clearPersistedUpToDate(appCtx)
                         _state.value = UpdateState.UpdateAvailable(rel, versionConfirmed = false)
                     } else {
-                        _state.value = UpdateState.UpToDate(rel)
+                        val now = System.currentTimeMillis()
+                        _state.value = UpdateState.UpToDate(rel, checkedAtMs = now)
+                        persistUpToDate(appCtx, now, installedCode)
                     }
                 }
             } catch (e: UpdateClient.HttpError) {

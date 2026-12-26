@@ -37,7 +37,7 @@ class RecoveryJournalTest {
             ),
             RecoveryJournal.Entry(
                 sessionId = "sess-2",
-                uri = "file:///storage/emulated/0/Movies/SR%20Recorder/old.mp4",
+                uri = "file:///storage/emulated/0/Movies/Zenkai/old.mp4",
                 name = "old.mp4",
                 where = Item.Where.FILE,
                 filePath = "/storage/emulated/0/Movies/Zenkai/old.mp4",
@@ -88,5 +88,23 @@ class RecoveryJournalTest {
         assertTrue(store.remove(e1.uri))
         assertFalse(store.remove(e1.uri))
         assertEquals(2, store.list().size)
+    }
+
+    @Test
+    fun backupRecoversWhenPrimaryFileIsCorruptedOrTruncated() {
+        val file = File(tmp.root, "recovery_journal.txt")
+        val store = RecoveryJournal.Store(file)
+        val e1 = RecoveryJournal.Entry("s1", "content://video/1", "v1.mp4", Item.Where.STORE, "", 100L)
+        val e2 = RecoveryJournal.Entry("s1", "content://video/2", "v2.mp4", Item.Where.STORE, "", 200L)
+        store.upsert(e1)
+        store.upsert(e2) // creates .bak containing e1
+
+        // Simulate power-loss truncation of primary file -> .bak must still recover last known-good state.
+        file.writeText("", Charsets.UTF_8)
+        assertEquals(listOf(e1), store.list())
+
+        // Simulate corrupt garbage in primary file -> .bak still recovers.
+        file.writeText("CORRUPT_GARBAGE_NO_DELIMITERS", Charsets.UTF_8)
+        assertEquals(listOf(e1), store.list())
     }
 }

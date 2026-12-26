@@ -56,6 +56,17 @@ object Merger {
         return map
     }
 
+    /**
+     * Estimates the inter-frame duration in microseconds from observed positive video PTS deltas
+     * (median of sampled deltas) with a format frame-rate fallback. Clamped to 10–250 FPS bounds.
+     */
+    internal fun estimateFrameStepUs(videoDeltasUs: List<Long>, formatFps: Int = 0): Long {
+        val valid = videoDeltasUs.filter { it in 4_000L..100_000L }.sorted()
+        if (valid.isNotEmpty()) return valid[valid.size / 2]
+        if (formatFps in 10..250) return (1_000_000L / formatFps).coerceIn(4_000L, 100_000L)
+        return 33_333L
+    }
+
     fun merge(
         ctx: Context,
         p: Prefs,
@@ -92,6 +103,15 @@ object Merger {
                 val ex = MediaExtractor().apply { setDataSource(ctx, item.uri, null) }
                 try {
                     val mimes = (0 until ex.trackCount).map { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty() }
+                    var clipFps = 0
+                    mimes.forEachIndexed { i, mime ->
+                        if (mime.startsWith("video/") && clipFps == 0) {
+                            val vf = ex.getTrackFormat(i)
+                            if (vf.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                                clipFps = runCatching { vf.getInteger(MediaFormat.KEY_FRAME_RATE) }.getOrDefault(0)
+                            }
+                        }
+                    }
                     if (!started) {
                         mimes.forEachIndexed { i, mime ->
                             when {
@@ -106,6 +126,7 @@ object Merger {
                     for (srcTrack in trackMap.keys) ex.selectTrack(srcTrack)
                     var end = offset
                     val last = HashMap<Int, Long>()
+                    val videoDeltas = ArrayList<Long>(128)
                     while (true) {
                         if (cancelled()) throw Cancelled()
                         val track = ex.sampleTrackIndex
@@ -120,6 +141,9 @@ object Merger {
                             var pts = offset + ex.sampleTime
                             val prev = last[outId] ?: -1L
                             if (pts <= prev) pts = prev + 1
+                            if (outId == videoOutId && prev >= 0L && videoDeltas.size < 128) {
+                                videoDeltas.add(pts - prev)
+                            }
                             last[outId] = pts
                             end = maxOf(end, pts)
                             val flags = if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
@@ -128,8 +152,8 @@ object Merger {
                         }
                         ex.advance()
                     }
-                    // The next part starts one frame after the last sample of this one.
-                    offset = end + 33_000
+                    // Advance timeline by actual clip frame step (30/60/120 FPS aware).
+                    offset = end + estimateFrameStepUs(videoDeltas, clipFps)
                 } finally { ex.release() }
                 progress((n + 1f) / items.size)
             }

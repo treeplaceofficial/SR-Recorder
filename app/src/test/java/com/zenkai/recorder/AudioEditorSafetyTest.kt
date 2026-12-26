@@ -42,4 +42,19 @@ class AudioEditorSafetyTest {
         assertTrue("Expected symmetric negative soft-limited peak, got ${a[4]}", a[4] in -32766..-28001)
         assertEquals((-a[3]).toShort(), a[4])
     }
+
+    @Test
+    fun mergerFrameStepAdaptsTo30_60_120FpsAndFallbacks() {
+        // 30 FPS observed deltas
+        assertEquals(33_333L, Merger.estimateFrameStepUs(listOf(33_330L, 33_333L, 33_340L)))
+        // 60 FPS observed deltas
+        assertEquals(16_667L, Merger.estimateFrameStepUs(listOf(16_660L, 16_667L, 16_670L, 50_000L, 16_666L)))
+        // 120 FPS observed deltas
+        assertEquals(8_333L, Merger.estimateFrameStepUs(listOf(8_330L, 8_333L, 8_340L)))
+        // Empty deltas fall back to format FPS
+        assertEquals(16_666L, Merger.estimateFrameStepUs(emptyList(), formatFps = 60))
+        assertEquals(8_333L, Merger.estimateFrameStepUs(emptyList(), formatFps = 120))
+        // Outliers filtered out; fallback to 30 FPS default when both empty and formatFps=0
+        assertEquals(33_333L, Merger.estimateFrameStepUs(listOf(100L, 500_000L), formatFps = 0))
+    }
 }

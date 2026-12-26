@@ -69,4 +69,33 @@ class SampleQueueTest {
         assertTrue("Audio must never be dropped", drained.any { it.ptsUs == 25L && !it.isVideo })
         assertTrue("Latest video frame must be present", drained.any { it.ptsUs == 50L })
     }
+
+    @Test
+    fun hardMemoryAndItemCeilingEnforcedUnderAudioOnlyFlood() {
+        val q = SampleQueue(maxBytes = 200, maxItems = 3)
+        for (i in 1..20) {
+            assertTrue(q.offer(audio(pts = i * 20L, size = 80)))
+            assertTrue("sizeBytes ${q.sizeBytes} exceeded maxBytes 200", q.sizeBytes <= 200L)
+            assertTrue("sizeItems ${q.sizeItems} exceeded maxItems 3", q.sizeItems <= 3)
+        }
+        assertTrue("Expected oldest audio eviction under hard cap", q.droppedAudioSamples > 0L)
+        assertTrue("Peak bytes ${q.peakBytes} exceeded maxBytes 200", q.peakBytes <= 200L)
+    }
+
+    @Test
+    fun hardMemoryCeilingEnforcedUnderKeyframeFloodAndOversizedSample() {
+        val q = SampleQueue(maxBytes = 250, maxItems = 4)
+        // Oversized single sample must be rejected without breaching maxBytes.
+        assertFalse(q.offer(video(pts = 1L, size = 300, key = true)))
+        assertEquals(0L, q.sizeBytes)
+        assertEquals(1L, q.droppedVideoSamples)
+
+        // Keyframe flood must evict oldest keyframes to stay strictly within maxBytes & maxItems.
+        for (i in 1..15) {
+            assertTrue(q.offer(video(pts = i * 100L, size = 100, key = true)))
+            assertTrue("sizeBytes ${q.sizeBytes} exceeded 250", q.sizeBytes <= 250L)
+            assertTrue("sizeItems ${q.sizeItems} exceeded 4", q.sizeItems <= 4)
+        }
+        assertTrue(q.peakBytes <= 250L)
+    }
 }

@@ -449,6 +449,8 @@ class CaptureService : LifecycleService() {
         val pl = plan!!
         val o = withContext(Dispatchers.IO) { Storage.newVideo(this@CaptureService, p) }
         if (o.fellBack) { log.event("folder"); toast(getString(R.string.folder_gone)) }
+        // Register in RecoveryJournal BEFORE preparing/starting encoders so a crash never leaves an untracked file.
+        withContext(Dispatchers.IO) { trackOutput(o) }
         out = o
         val e: Engine = if (recorder) RecorderEngine(this, o, pick, p) else CodecEngine(this, o, pick, p, projection, strict)
         setup(e)
@@ -487,6 +489,7 @@ class CaptureService : LifecycleService() {
         comp?.release(); comp = null; recSurface = null
         runCatching { e.release() }
         o.discard()
+        com.zenkai.recorder.media.RecoveryJournal.complete(this@CaptureService, o.uri.toString())
         out = null
     }
 
@@ -572,6 +575,7 @@ class CaptureService : LifecycleService() {
             while (i <= list.lastIndex) {
                 val pick = list[i]
                 val next = withContext(Dispatchers.IO) { Storage.newVideo(this@CaptureService, p) }
+                withContext(Dispatchers.IO) { trackOutput(next, parts + 1) }
                 val went = withContext(Dispatchers.IO) {
                     runCatching {
                         e.next(next, pick, oldFirst, detach = { runCatching { vd?.surface = null }; comp?.release(); comp = null },
@@ -597,6 +601,7 @@ class CaptureService : LifecycleService() {
                 }
                 Log.w(TAG, "next ${pick.codec} ${pick.w}x${pick.h}", went.exceptionOrNull())
                 next.discard()
+                withContext(Dispatchers.IO) { com.zenkai.recorder.media.RecoveryJournal.complete(this@CaptureService, next.uri.toString()) }
                 // The phone may hold only one encoder of this size at a time: close the old one first, then a rung lower.
                 if (!oldFirst) oldFirst = true else i++
             }
@@ -817,7 +822,7 @@ class CaptureService : LifecycleService() {
         runCatching { getSystemService(NotificationManager::class.java).notify(NID_FROZEN, n) }
     }
 
-    private fun trackOutput(o: Storage.Out) {
+    private fun trackOutput(o: Storage.Out, partIndex: Int = parts) {
         com.zenkai.recorder.media.RecoveryJournal.track(
             this,
             com.zenkai.recorder.media.RecoveryJournal.Entry(
@@ -828,7 +833,7 @@ class CaptureService : LifecycleService() {
                 filePath = o.filePath,
                 startedAtSec = System.currentTimeMillis() / 1000,
                 state = com.zenkai.recorder.media.RecoveryJournal.State.RECORDING,
-                partIndex = parts,
+                partIndex = partIndex,
             )
         )
     }
@@ -911,7 +916,7 @@ class CaptureService : LifecycleService() {
         }
         if (e is RecorderEngine && p.sizeLimitMb > 0) {
             e.limit = p.sizeLimitMb * 1_000_000L
-            e.nextFile = { runCatching { Storage.newVideo(this, p) }.getOrNull() }
+            e.nextFile = { runCatching { Storage.newVideo(this, p).also { trackOutput(it, parts + 1) } }.getOrNull() }
             e.fileDone = { o, ok ->
                 keepMarks(o.name)
                 parts++
