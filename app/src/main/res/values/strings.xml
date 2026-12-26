@@ -279,7 +279,7 @@
     <string name="err_share_app">Could not prepare the file</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_sub">Free, no ads, analytics or background network</string>
-    <string name="privacy_text">Zenkai is completely free: no ads, purchases or subscriptions. It collects no analytics and never runs background network requests. Internet is used only when you manually tap Check for updates or Download from official GitHub Releases. Recordings and screenshots stay on your phone. The microphone and camera work only while recording, when you turned them on, and a notification always shows it.</string>
+    <string name="privacy_text">Zenkai is completely free: no ads, purchases or subscriptions. It collects no analytics and runs no background network services. Internet is used only to check official GitHub Releases when you open the Support tab (cached) or tap Check / Download. Recordings and screenshots stay on your phone. The microphone and camera work only while recording, when you turned them on, and a notification always shows it.</string>
     <string name="no_errors">No errors so far</string>
     <string name="reset_sub">Recordings stay</string>
     <string name="fps_screen">%1$d FPS — the screen shows at most %2$d Hz, there would be no more new frames</string>
@@ -754,9 +754,9 @@
     <string name="mic_test_err">Microphone busy or permission denied</string>
     <string name="open_with">Open in another app</string>
     <string name="updates_title">Updates</string>
-    <string name="updates_sub">Manual check and verified install from GitHub</string>
+    <string name="updates_sub">Verified releases from official GitHub</string>
     <string name="upd_installed">Installed: %1$s (build %2$d)</string>
-    <string name="upd_idle_hint">Network is used only when you tap Check for updates or Download. No background polling.</string>
+    <string name="upd_idle_hint">Network is used only when opening the Support updates section or downloading from GitHub. No background polling.</string>
     <string name="upd_checking">Checking GitHub Releases…</string>
     <string name="upd_up_to_date">You have the latest version</string>
     <string name="upd_latest_info">Latest stable: %1$s (%2$s)</string>
@@ -822,4 +822,13 @@
     <string name="upd_badge_manual">Manual check</string>
     <string name="upd_badge_ready">Ready to install</string>
     <string name="upd_badge_error">Check failed</string>
+    <string name="upd_pill_uptodate">Up to date</string>
+    <string name="upd_pill_new">New %1$s</string>
+    <string name="upd_pill_checking">Checking…</string>
+    <string name="upd_pill_offline">Offline</string>
+    <string name="upd_hub_uptodate">Up to date · v%1$s</string>
+    <string name="upd_hub_available">New version available · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · No internet connection</string>
+    <string name="upd_hub_tap_install">Current v%1$s · tap to install</string>
+    <string name="upd_hub_offline_sub">App works completely offline</string>
 </resources>

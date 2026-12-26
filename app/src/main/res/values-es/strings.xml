@@ -278,7 +278,7 @@
     <string name="err_share_app">No se pudo preparar el archivo</string>
     <string name="privacy">Privacidad</string>
     <string name="privacy_sub">Gratis, sin anuncios, analíticas ni red en segundo plano</string>
-    <string name="privacy_text">Zenkai es completamente gratis: sin anuncios, compras ni suscripciones. No recopila analíticas y nunca realiza solicitudes de red en segundo plano. Internet solo se usa cuando tocas manualmente Buscar actualizaciones o Descargar desde GitHub Releases oficiales. Las grabaciones y capturas permanecen en tu teléfono. El micrófono y la cámara solo funcionan mientras grabas, cuando los activaste, y siempre lo indica una notificación.</string>
+    <string name="privacy_text">Zenkai es totalmente gratuito: sin anuncios, compras ni suscripciones. No recopila analíticas ni ejecuta servicios de red en segundo plano. Internet solo se usa para comprobar GitHub Releases al abrir la pestaña Soporte (con caché) o al pulsar Comprobar/Descargar. Las grabaciones y capturas permanecen en tu teléfono.</string>
     <string name="no_errors">Sin errores hasta ahora</string>
     <string name="reset_sub">Las grabaciones se conservan</string>
     <string name="fps_screen">%1$d FPS — la pantalla muestra como máximo %2$d Hz, no habría más fotogramas nuevos</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">Micrófono ocupado o permiso denegado</string>
     <string name="open_with">Abrir en otra app</string>
     <string name="updates_title">Actualizaciones</string>
-    <string name="updates_sub">Comprobación manual e instalación verificada desde GitHub</string>
+    <string name="updates_sub">Versiones verificadas desde GitHub oficial</string>
     <string name="upd_installed">Instalada: %1$s (compilación %2$d)</string>
-    <string name="upd_idle_hint">La red solo se usa cuando tocas Buscar actualizaciones o Descargar. Sin comprobaciones en segundo plano.</string>
+    <string name="upd_idle_hint">La red solo se usa al abrir la sección de actualizaciones en Soporte o al descargar desde GitHub. Sin sondeo en segundo plano.</string>
     <string name="upd_checking">Comprobando GitHub Releases…</string>
     <string name="upd_up_to_date">Tienes la última versión</string>
     <string name="upd_latest_info">Última estable: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">Comprobación manual</string>
     <string name="upd_badge_ready">Lista para instalar</string>
     <string name="upd_badge_error">Error al comprobar</string>
+    <string name="upd_pill_uptodate">Actualizada</string>
+    <string name="upd_pill_new">Nueva %1$s</string>
+    <string name="upd_pill_checking">Comprobando…</string>
+    <string name="upd_pill_offline">Sin conexión</string>
+    <string name="upd_hub_uptodate">Versión actualizada · v%1$s</string>
+    <string name="upd_hub_available">Nueva versión disponible · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · Sin conexión a internet</string>
+    <string name="upd_hub_tap_install">Actual v%1$s · toca para instalar</string>
+    <string name="upd_hub_offline_sub">La app funciona completamente sin conexión</string>
 </resources>

@@ -45,7 +45,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +65,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
@@ -112,6 +122,11 @@ fun SupportScreen() {
     val iconNow = com.zenkai.recorder.ui.prefs().icon
     val icon = remember(iconNow) { com.zenkai.recorder.ui.AppIcon.bitmap(ctx, iconNow, 192)?.asImageBitmap() }
     val versionCode = remember { com.zenkai.recorder.update.ApkVerifier.installedVersionCode(ctx) }
+
+    val updateState by com.zenkai.recorder.update.UpdateManager.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.zenkai.recorder.update.UpdateManager.checkOnSupportOpen(ctx)
+    }
 
     fun has(perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
     @Suppress("UNUSED_EXPRESSION") resumed
@@ -203,16 +218,13 @@ fun SupportScreen() {
                 ItemRow(Icons.Outlined.Share, stringResource(R.string.share_app), null, onClick = { shareApp(ctx) })
             }
 
-            // 4. Обновления (Section 9.2 & Section 10 — lower hub, before Reset)
+            // 4. Обновления (Variant B — live status pill + dot on Support tab open)
             Header(stringResource(R.string.updates_title))
             Group {
-                ItemRow(
-                    Icons.Outlined.SystemUpdate,
-                    stringResource(R.string.updates_title),
-                    stringResource(R.string.updates_sub),
-                    value = stringResource(R.string.upd_hub_value, BuildConfig.VERSION_NAME),
+                UpdateHubRow(
+                    state = updateState,
+                    currentVersion = BuildConfig.VERSION_NAME,
                     onClick = { updates = true },
-                    chevron = true,
                 )
             }
 
@@ -424,4 +436,148 @@ private fun Trials() {
     row(stringResource(R.string.trial_system), t.systemAt10) { t.systemAt10 = it }
     row(stringResource(R.string.trial_mic), t.micSilent) { t.micSilent = it }
     row(stringResource(R.string.trial_frames), t.noFrames) { t.noFrames = it }
+}
+
+/** Variant B live update card inside Support hub with status pill badge and new-version indicator dot. */
+@Composable
+private fun UpdateHubRow(
+    state: com.zenkai.recorder.update.UpdateState,
+    currentVersion: String,
+    onClick: () -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val success = com.zenkai.recorder.ui.theme.ZenkaiSuccess
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val showDot = state is com.zenkai.recorder.update.UpdateState.UpdateAvailable ||
+        state is com.zenkai.recorder.update.UpdateState.ReadyToInstall
+
+    val pill: Pair<String, androidx.compose.ui.graphics.Color>? = when (state) {
+        is com.zenkai.recorder.update.UpdateState.UpToDate ->
+            stringResource(R.string.upd_pill_uptodate) to success
+        is com.zenkai.recorder.update.UpdateState.UpdateAvailable ->
+            stringResource(R.string.upd_pill_new, state.release.tagName) to accent
+        is com.zenkai.recorder.update.UpdateState.ReadyToInstall,
+        is com.zenkai.recorder.update.UpdateState.InstallRequested ->
+            stringResource(R.string.upd_badge_ready) to success
+        is com.zenkai.recorder.update.UpdateState.Checking ->
+            stringResource(R.string.upd_pill_checking) to muted
+        is com.zenkai.recorder.update.UpdateState.Downloading ->
+            stringResource(R.string.upd_downloading, state.release.tagName) to accent
+        is com.zenkai.recorder.update.UpdateState.Verifying ->
+            stringResource(R.string.upd_verifying) to muted
+        is com.zenkai.recorder.update.UpdateState.Error ->
+            stringResource(R.string.upd_pill_offline) to muted
+        is com.zenkai.recorder.update.UpdateState.Idle -> null
+    }
+
+    val primaryLine = when (state) {
+        is com.zenkai.recorder.update.UpdateState.UpToDate ->
+            stringResource(R.string.upd_hub_uptodate, currentVersion)
+        is com.zenkai.recorder.update.UpdateState.UpdateAvailable ->
+            stringResource(R.string.upd_hub_available, state.release.tagName)
+        is com.zenkai.recorder.update.UpdateState.ReadyToInstall ->
+            stringResource(R.string.upd_ready, state.apk.versionName, state.apk.versionCode)
+        is com.zenkai.recorder.update.UpdateState.InstallRequested ->
+            stringResource(R.string.upd_installing)
+        is com.zenkai.recorder.update.UpdateState.Checking ->
+            stringResource(R.string.upd_checking)
+        is com.zenkai.recorder.update.UpdateState.Downloading ->
+            stringResource(R.string.upd_downloading, state.release.tagName)
+        is com.zenkai.recorder.update.UpdateState.Verifying ->
+            stringResource(R.string.upd_verifying)
+        is com.zenkai.recorder.update.UpdateState.Error ->
+            stringResource(R.string.upd_hub_offline, currentVersion)
+        is com.zenkai.recorder.update.UpdateState.Idle ->
+            stringResource(R.string.upd_hub_value, currentVersion)
+    }
+
+    val secondaryLine = when (state) {
+        is com.zenkai.recorder.update.UpdateState.UpdateAvailable ->
+            stringResource(R.string.upd_hub_tap_install, currentVersion)
+        is com.zenkai.recorder.update.UpdateState.Error ->
+            stringResource(R.string.upd_hub_offline_sub)
+        else -> stringResource(R.string.updates_sub)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Outlined.SystemUpdate,
+                contentDescription = null,
+                tint = if (showDot) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            if (showDot) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.updates_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                pill?.let { (label, color) ->
+                    Surface(
+                        shape = CircleShape,
+                        color = color.copy(alpha = 0.16f),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = color,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = primaryLine,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = if (showDot) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = secondaryLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }

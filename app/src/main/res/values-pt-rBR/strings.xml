@@ -278,7 +278,7 @@
     <string name="err_share_app">Não foi possível preparar o arquivo</string>
     <string name="privacy">Privacidade</string>
     <string name="privacy_sub">Grátis, sem anúncios, telemetria ou rede em segundo plano</string>
-    <string name="privacy_text">O Zenkai é totalmente gratuito: sem anúncios, compras ou assinaturas. Ele não coleta telemetria e nunca faz requisições de rede em segundo plano. A internet só é usada quando você toca manualmente em Verificar atualizações ou Baixar no GitHub Releases oficial. Gravações e capturas ficam no seu celular. O microfone e a câmera funcionam apenas durante a gravação, quando você os ativa, e uma notificação sempre mostra isso.</string>
+    <string name="privacy_text">O Zenkai é totalmente gratuito: sem anúncios, compras ou assinaturas. Não coleta análises nem executa serviços de rede em segundo plano. A internet é usada apenas para verificar o GitHub Releases ao abrir a aba Suporte (com cache) ou ao baixar atualizações. Gravações e capturas ficam apenas no seu celular.</string>
     <string name="no_errors">Nenhum erro até agora</string>
     <string name="reset_sub">As gravações são mantidas</string>
     <string name="fps_screen">%1$d FPS — a tela mostra no máximo %2$d Hz, não haveria mais quadros novos</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">Microfone ocupado ou permissão negada</string>
     <string name="open_with">Abrir em outro app</string>
     <string name="updates_title">Atualizações</string>
-    <string name="updates_sub">Verificação manual e instalação verificada pelo GitHub</string>
+    <string name="updates_sub">Versões verificadas do GitHub oficial</string>
     <string name="upd_installed">Instalada: %1$s (build %2$d)</string>
-    <string name="upd_idle_hint">A rede só é usada quando você toca em Verificar atualizações ou Baixar. Sem verificações em segundo plano.</string>
+    <string name="upd_idle_hint">A rede é usada apenas ao abrir a seção de atualizações em Suporte ou ao baixar do GitHub. Sem consultas em segundo plano.</string>
     <string name="upd_checking">Verificando GitHub Releases…</string>
     <string name="upd_up_to_date">Você já está na versão mais recente</string>
     <string name="upd_latest_info">Última estável: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">Verificação manual</string>
     <string name="upd_badge_ready">Pronta para instalar</string>
     <string name="upd_badge_error">Falha na verificação</string>
+    <string name="upd_pill_uptodate">Atualizado</string>
+    <string name="upd_pill_new">Nova %1$s</string>
+    <string name="upd_pill_checking">Verificando…</string>
+    <string name="upd_pill_offline">Offline</string>
+    <string name="upd_hub_uptodate">Versão atualizada · v%1$s</string>
+    <string name="upd_hub_available">Nova versão disponível · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · Sem conexão com a internet</string>
+    <string name="upd_hub_tap_install">Atual v%1$s · toque para instalar</string>
+    <string name="upd_hub_offline_sub">O app funciona totalmente offline</string>
 </resources>

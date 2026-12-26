@@ -278,7 +278,7 @@
     <string name="err_share_app">Не удалось подготовить файл</string>
     <string name="privacy">Конфиденциальность</string>
     <string name="privacy_sub">Бесплатно, без рекламы, аналитики и фоновой сети</string>
-    <string name="privacy_text">Zenkai полностью бесплатный: без рекламы, покупок и подписок. Он не собирает аналитику и не делает фоновых запросов. Интернет используется только когда вы сами нажимаете «Проверить обновления» или «Скачать» с официального GitHub. Записи и скриншоты остаются только на телефоне. Микрофон и камера работают только во время записи, если вы их включили, и об этом всегда видно уведомление.</string>
+    <string name="privacy_text">Zenkai полностью бесплатный: без рекламы, покупок и подписок. Он не собирает аналитику и не запускает фоновых сетевых сервисов. Интернет используется только для проверки официального GitHub Releases при открытии вкладки «Поддержка» (с кэшем) и для загрузки выбранного обновления. Записи и скриншоты остаются только на телефоне. Микрофон и камера работают только во время записи, если вы их включили, и об этом всегда видно уведомление.</string>
     <string name="no_errors">Ошибок не было</string>
     <string name="reset_sub">Записи останутся</string>
     <string name="fps_screen">%1$d FPS — экран показывает не больше %2$d Гц, новых кадров не станет</string>
@@ -755,9 +755,9 @@
     <string name="mic_test_err">Микрофон занят или нет разрешения</string>
     <string name="open_with">Открыть в другом приложении</string>
     <string name="updates_title">Обновления</string>
-    <string name="updates_sub">Ручная проверка и установка с GitHub</string>
+    <string name="updates_sub">Проверенные релизы с официального GitHub</string>
     <string name="upd_installed">Установлено: %1$s (сборка %2$d)</string>
-    <string name="upd_idle_hint">Сеть используется только по нажатию «Проверить» или «Скачать». Фоновых запросов нет.</string>
+    <string name="upd_idle_hint">Сеть используется только при открытии раздела обновлений в «Поддержке» и загрузке APK с GitHub. Фоновых сервисов нет.</string>
     <string name="upd_checking">Проверка релизов на GitHub…</string>
     <string name="upd_up_to_date">Установлена актуальная версия</string>
     <string name="upd_latest_info">Последний стабильный релиз: %1$s (%2$s)</string>
@@ -823,4 +823,13 @@
     <string name="upd_badge_manual">Ручная проверка</string>
     <string name="upd_badge_ready">Готово к установке</string>
     <string name="upd_badge_error">Ошибка проверки</string>
+    <string name="upd_pill_uptodate">Актуальная</string>
+    <string name="upd_pill_new">Доступна %1$s</string>
+    <string name="upd_pill_checking">Проверка…</string>
+    <string name="upd_pill_offline">Офлайн</string>
+    <string name="upd_hub_uptodate">Актуальная версия · v%1$s</string>
+    <string name="upd_hub_available">Доступна новая версия · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · Нет подключения к сети</string>
+    <string name="upd_hub_tap_install">Текущая v%1$s · нажмите для установки</string>
+    <string name="upd_hub_offline_sub">Приложение работает полностью автономно</string>
 </resources>

@@ -278,7 +278,7 @@
     <string name="err_share_app">Không thể chuẩn bị tệp</string>
     <string name="privacy">Quyền riêng tư</string>
     <string name="privacy_sub">Miễn phí, không quảng cáo, không phân tích hay mạng chạy nền</string>
-    <string name="privacy_text">Zenkai hoàn toàn miễn phí: không quảng cáo, không mua hàng hay gói đăng ký. Ứng dụng không thu thập dữ liệu phân tích và không bao giờ chạy yêu cầu mạng ngầm. Internet chỉ được dùng khi bạn tự chạm Kiểm tra cập nhật hoặc Tải xuống từ GitHub Releases chính thức. Bản ghi và ảnh chụp màn hình luôn nằm trên điện thoại của bạn. Micrô và camera chỉ hoạt động khi đang ghi nếu bạn bật chúng, và luôn có thông báo hiển thị rõ ràng.</string>
+    <string name="privacy_text">Zenkai hoàn toàn miễn phí: không quảng cáo, không mua hàng hay đăng ký. Không thu thập dữ liệu phân tích và không chạy dịch vụ mạng nền. Internet chỉ được dùng để kiểm tra GitHub Releases khi mở tab Hỗ trợ (có bộ nhớ đệm) hoặc khi tải bản cập nhật. Bản ghi luôn ở trên điện thoại của bạn.</string>
     <string name="no_errors">Chưa có lỗi nào</string>
     <string name="reset_sub">Các bản ghi vẫn được giữ nguyên</string>
     <string name="fps_screen">%1$d FPS — màn hình hiển thị tối đa %2$d Hz, sẽ không có thêm khung hình mới</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">Micrô đang bận hoặc bị từ chối quyền</string>
     <string name="open_with">Mở bằng ứng dụng khác</string>
     <string name="updates_title">Cập nhật</string>
-    <string name="updates_sub">Kiểm tra thủ công và cài đặt đã xác minh từ GitHub</string>
+    <string name="updates_sub">Bản phát hành đã xác minh từ GitHub chính thức</string>
     <string name="upd_installed">Đã cài đặt: %1$s (bản dựng %2$d)</string>
-    <string name="upd_idle_hint">Mạng chỉ được dùng khi bạn chạm Kiểm tra cập nhật hoặc Tải xuống. Không tự kiểm tra ngầm.</string>
+    <string name="upd_idle_hint">Mạng chỉ được dùng khi mở mục cập nhật trong Hỗ trợ hoặc tải từ GitHub. Không có truy vấn nền.</string>
     <string name="upd_checking">Đang kiểm tra GitHub Releases…</string>
     <string name="upd_up_to_date">Bạn đang dùng phiên bản mới nhất</string>
     <string name="upd_latest_info">Bản ổn định mới nhất: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">Kiểm tra thủ công</string>
     <string name="upd_badge_ready">Sẵn sàng cài đặt</string>
     <string name="upd_badge_error">Kiểm tra thất bại</string>
+    <string name="upd_pill_uptodate">Mới nhất</string>
+    <string name="upd_pill_new">Mới %1$s</string>
+    <string name="upd_pill_checking">Đang kiểm tra…</string>
+    <string name="upd_pill_offline">Ngoại tuyến</string>
+    <string name="upd_hub_uptodate">Phiên bản mới nhất · v%1$s</string>
+    <string name="upd_hub_available">Có phiên bản mới · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · Không có kết nối mạng</string>
+    <string name="upd_hub_tap_install">Hiện tại v%1$s · chạm để cài đặt</string>
+    <string name="upd_hub_offline_sub">Ứng dụng hoạt động hoàn toàn ngoại tuyến</string>
 </resources>

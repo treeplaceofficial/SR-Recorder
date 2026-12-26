@@ -278,7 +278,7 @@
     <string name="err_share_app">Tidak dapat menyiapkan file</string>
     <string name="privacy">Privasi</string>
     <string name="privacy_sub">Gratis, tanpa iklan, analitik, atau jaringan latar belakang</string>
-    <string name="privacy_text">Zenkai sepenuhnya gratis: tanpa iklan, pembelian, atau langganan. Aplikasi ini tidak mengumpulkan analitik dan tidak pernah menjalankan permintaan jaringan di latar belakang. Internet hanya digunakan saat Anda mengetuk Periksa pembaruan atau Unduh secara manual dari GitHub Releases resmi. Rekaman dan tangkapan layar tetap berada di ponsel Anda. Mikrofon dan kamera hanya bekerja saat merekam ketika Anda mengaktifkannya, dan notifikasi selalu menampilkannya.</string>
+    <string name="privacy_text">Zenkai sepenuhnya gratis: tanpa iklan, pembelian, atau langganan. Tidak mengumpulkan analitik dan tidak menjalankan layanan jaringan latar belakang. Internet hanya digunakan untuk memeriksa GitHub Releases saat membuka tab Dukungan (dengan cache) atau mengunduh pembaruan. Rekaman dan tangkapan layar tetap di ponsel Anda.</string>
     <string name="no_errors">Belum ada kesalahan sejauh ini</string>
     <string name="reset_sub">Rekaman tetap tersimpan</string>
     <string name="fps_screen">%1$d FPS — layar hanya menampilkan hingga %2$d Hz, tidak akan ada frame baru lebih dari itu</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">Mikrofon sedang digunakan atau izin ditolak</string>
     <string name="open_with">Buka di aplikasi lain</string>
     <string name="updates_title">Pembaruan</string>
-    <string name="updates_sub">Pemeriksaan manual dan instalasi terverifikasi dari GitHub</string>
+    <string name="updates_sub">Rilis terverifikasi dari GitHub resmi</string>
     <string name="upd_installed">Terpasang: %1$s (build %2$d)</string>
-    <string name="upd_idle_hint">Jaringan hanya digunakan saat Anda mengetuk Periksa pembaruan atau Unduh. Tidak ada pemeriksaan di latar belakang.</string>
+    <string name="upd_idle_hint">Jaringan hanya digunakan saat membuka bagian pembaruan di Dukungan atau mengunduh dari GitHub. Tanpa pemeriksaan latar belakang.</string>
     <string name="upd_checking">Memeriksa GitHub Releases…</string>
     <string name="upd_up_to_date">Anda menggunakan versi terbaru</string>
     <string name="upd_latest_info">Stabil terbaru: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">Pemeriksaan manual</string>
     <string name="upd_badge_ready">Siap dipasang</string>
     <string name="upd_badge_error">Pemeriksaan gagal</string>
+    <string name="upd_pill_uptodate">Terbaru</string>
+    <string name="upd_pill_new">Baru %1$s</string>
+    <string name="upd_pill_checking">Memeriksa…</string>
+    <string name="upd_pill_offline">Offline</string>
+    <string name="upd_hub_uptodate">Versi terbaru · v%1$s</string>
+    <string name="upd_hub_available">Versi baru tersedia · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · Tidak ada koneksi internet</string>
+    <string name="upd_hub_tap_install">Saat ini v%1$s · ketuk untuk memasang</string>
+    <string name="upd_hub_offline_sub">Aplikasi bekerja sepenuhnya offline</string>
 </resources>

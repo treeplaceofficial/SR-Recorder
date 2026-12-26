@@ -278,7 +278,7 @@
     <string name="err_share_app">ファイルを準備できませんでした</string>
     <string name="privacy">プライバシー</string>
     <string name="privacy_sub">完全無料、広告・解析・バックグラウンド通信なし</string>
-    <string name="privacy_text">Zenkai は完全無料です。広告、アプリ内課金、サブスクリプションはありません。解析データの収集やバックグラウンドでのネットワーク通信も一切行いません。インターネットは、手動で「アップデートを確認」または公式 GitHub Releases から「ダウンロード」をタップしたときのみ使用されます。録画やスクリーンショットは端末内に保存されます。マイクとカメラはオンにして録画している間のみ動作し、常に通知が表示されます。</string>
+    <string name="privacy_text">Zenkaiは完全無料です。広告、課金、サブスクリプションはありません。解析データを収集せず、バックグラウンド通信サービスも動作しません。インターネットはサポートタブを開いた際（キャッシュ付き）や公式GitHub Releasesからの更新確認・ダウンロード時のみ使用されます。</string>
     <string name="no_errors">これまでのエラーはありません</string>
     <string name="reset_sub">録画ファイルは残ります</string>
     <string name="fps_screen">%1$d FPS — 画面は最大 %2$d Hz のため、それ以上の新規フレームは生成されません</string>
@@ -752,9 +752,9 @@
     <string name="mic_test_err">マイクが使用中か権限が拒否されています</string>
     <string name="open_with">他のアプリで開く</string>
     <string name="updates_title">アップデート</string>
-    <string name="updates_sub">GitHub からの手動確認と署名検証済みインストール</string>
+    <string name="updates_sub">公式GitHubの検証済みリリース</string>
     <string name="upd_installed">インストール済み：%1$s（ビルド %2$d）</string>
-    <string name="upd_idle_hint">通信は「アップデートを確認」または「ダウンロード」をタップしたときのみ行われます。バックグラウンド確認はありません。</string>
+    <string name="upd_idle_hint">通信はサポートの更新画面を開いた際やGitHubからのダウンロード時のみ行われます。バックグラウンド通信はありません。</string>
     <string name="upd_checking">GitHub Releases を確認中…</string>
     <string name="upd_up_to_date">最新バージョンです</string>
     <string name="upd_latest_info">最新の安定版：%1$s（%2$s）</string>
@@ -820,4 +820,13 @@
     <string name="upd_badge_manual">手動確認</string>
     <string name="upd_badge_ready">インストール可能</string>
     <string name="upd_badge_error">確認失敗</string>
+    <string name="upd_pill_uptodate">最新</string>
+    <string name="upd_pill_new">新着 %1$s</string>
+    <string name="upd_pill_checking">確認中…</string>
+    <string name="upd_pill_offline">オフライン</string>
+    <string name="upd_hub_uptodate">最新バージョン · v%1$s</string>
+    <string name="upd_hub_available">新しいバージョンあり · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · インターネット未接続</string>
+    <string name="upd_hub_tap_install">現在 v%1$s · タップしてインストール</string>
+    <string name="upd_hub_offline_sub">アプリは完全にオフラインで動作します</string>
 </resources>

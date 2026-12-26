@@ -116,4 +116,41 @@ class UpdateLogicTest {
         """.trimIndent()
         assertNull(UpdateClient.parseLatestStableRelease(json))
     }
+
+    @Test
+    fun `shouldAutoCheck respects 12h cache TTL, error cooldown, and never interrupts active transfers`() {
+        val now = 1_000_000_000L
+        val dummyRelease = ReleaseInfo(
+            tagName = "v1.5.0",
+            title = "Zenkai 1.5.0",
+            releaseNotes = "",
+            publishedAt = "2026-12-26T00:00:00Z",
+            htmlUrl = "https://github.com/treeplaceofficial/Zenkai/releases/tag/v1.5.0",
+            assetName = "Zenkai-1.5.0.apk",
+            downloadUrl = "https://github.com/treeplaceofficial/Zenkai/releases/download/v1.5.0/Zenkai-1.5.0.apk",
+            assetSize = 4_700_000L,
+            expectedSha256 = null,
+            advertisedVersionCode = 11000L,
+        )
+
+        // Idle always checks
+        assertTrue(UpdateManager.shouldAutoCheck(UpdateState.Idle, 0L, now))
+
+        // Fresh UpToDate / UpdateAvailable stays cached within 12h
+        assertFalse(UpdateManager.shouldAutoCheck(UpdateState.UpToDate(dummyRelease), now - 60_000L, now))
+        assertFalse(UpdateManager.shouldAutoCheck(UpdateState.UpdateAvailable(dummyRelease, true), now - 60_000L, now))
+
+        // Stale UpToDate / UpdateAvailable refreshes after 12h
+        assertTrue(UpdateManager.shouldAutoCheck(UpdateState.UpToDate(dummyRelease), now - UpdateManager.CACHE_TTL_MS, now))
+        assertTrue(UpdateManager.shouldAutoCheck(UpdateState.UpdateAvailable(dummyRelease, true), now - UpdateManager.CACHE_TTL_MS - 1L, now))
+
+        // Error uses short 30s retry cooldown when user returns to Support tab
+        assertFalse(UpdateManager.shouldAutoCheck(UpdateState.Error(0), now - 5_000L, now))
+        assertTrue(UpdateManager.shouldAutoCheck(UpdateState.Error(0), now - UpdateManager.ERROR_RETRY_COOLDOWN_MS, now))
+
+        // Never interrupts active checks/downloads/verifications
+        assertFalse(UpdateManager.shouldAutoCheck(UpdateState.Checking, 0L, now))
+        assertFalse(UpdateManager.shouldAutoCheck(UpdateState.Downloading(dummyRelease, 100L, 1000L), 0L, now))
+        assertFalse(UpdateManager.shouldAutoCheck(UpdateState.Verifying(dummyRelease), 0L, now))
+    }
 }

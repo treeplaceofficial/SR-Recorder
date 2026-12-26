@@ -278,7 +278,7 @@
     <string name="err_share_app">Dosya hazırlanamadı</string>
     <string name="privacy">Gizlilik</string>
     <string name="privacy_sub">Ücretsiz, reklamsız, analiz veya arka plan ağı yok</string>
-    <string name="privacy_text">Zenkai tamamen ücretsizdir: reklam, satın alma veya abonelik yoktur. Analiz verisi toplamaz ve asla arka planda ağ isteği yapmaz. İnternet yalnızca siz elle Güncellemeleri denetle veya resmi GitHub Releases üzerinden İndir\'e dokunduğunuzda kullanılır. Kayıtlar ve ekran görüntüleri telefonunuzda kalır. Mikrofon ve kamera yalnızca kayıt sırasında, siz açtığınızda çalışır ve bunu her zaman bir bildirim gösterir.</string>
+    <string name="privacy_text">Zenkai tamamen ücretsizdir: reklam, satın alma veya abonelik yoktur. Analitik toplamaz ve arka plan ağ hizmeti çalıştırmaz. İnternet yalnızca Destek sekmesi açıldığında (önbellekli) veya resmi GitHub Releases üzerinden güncelleme indirilirken kullanılır. Kayıtlarınız yalnızca telefonunuzda kalır.</string>
     <string name="no_errors">Şimdiye kadar hata yok</string>
     <string name="reset_sub">Kayıtlar kalır</string>
     <string name="fps_screen">%1$d FPS — ekran en fazla %2$d Hz gösterir, daha fazla yeni kare olmaz</string>
@@ -753,9 +753,9 @@
     <string name="mic_test_err">Mikrofon meşgul veya izin reddedildi</string>
     <string name="open_with">Başka uygulamada aç</string>
     <string name="updates_title">Güncellemeler</string>
-    <string name="updates_sub">GitHub üzerinden elle denetim ve doğrulanmış kurulum</string>
+    <string name="updates_sub">Resmi GitHub üzerinden doğrulanmış sürümler</string>
     <string name="upd_installed">Yüklü: %1$s (derleme %2$d)</string>
-    <string name="upd_idle_hint">Ağ yalnızca Güncellemeleri denetle veya İndir\'e dokunduğunuzda kullanılır. Arka planda yoklama yapılmaz.</string>
+    <string name="upd_idle_hint">Ağ yalnızca Destek sekmesindeki güncellemeler açıldığında veya GitHub üzerinden indirilirken kullanılır. Arka plan sorgusu yoktur.</string>
     <string name="upd_checking">GitHub Releases denetleniyor…</string>
     <string name="upd_up_to_date">En son sürüme sahipsiniz</string>
     <string name="upd_latest_info">En son kararlı: %1$s (%2$s)</string>
@@ -821,4 +821,13 @@
     <string name="upd_badge_manual">Elle denetim</string>
     <string name="upd_badge_ready">Kuruluma hazır</string>
     <string name="upd_badge_error">Denetim başarısız</string>
+    <string name="upd_pill_uptodate">Güncel</string>
+    <string name="upd_pill_new">Yeni %1$s</string>
+    <string name="upd_pill_checking">Kontrol ediliyor…</string>
+    <string name="upd_pill_offline">Çevrimdışı</string>
+    <string name="upd_hub_uptodate">Güncel sürüm · v%1$s</string>
+    <string name="upd_hub_available">Yeni sürüm mevcut · %1$s</string>
+    <string name="upd_hub_offline">v%1$s · İnternet bağlantısı yok</string>
+    <string name="upd_hub_tap_install">Mevcut v%1$s · yüklemek için dokunun</string>
+    <string name="upd_hub_offline_sub">Uygulama tamamen çevrimdışı çalışır</string>
 </resources>

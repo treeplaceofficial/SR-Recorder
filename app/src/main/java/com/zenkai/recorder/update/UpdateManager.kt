@@ -19,19 +19,52 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Coordinates manual GitHub update checks, downloads, verification, and Android system installation.
- * Zero background polling: network access occurs strictly on explicit user actions.
+ * Coordinates GitHub Releases update checks, downloads, verification, and Android system installation.
+ * Zero background services/polling: network access occurs only when the user opens the Support tab
+ * (cached for 12h) or explicitly taps check/download.
  */
 object UpdateManager {
+    const val CACHE_TTL_MS: Long = 12L * 60L * 60L * 1000L
+    const val ERROR_RETRY_COOLDOWN_MS: Long = 30L * 1000L
+
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
     private val busy = AtomicBoolean(false)
     private val cancelFlag = AtomicBoolean(false)
     private var activeJob: Job? = null
+    @Volatile
+    private var lastCheckedAtMs: Long = 0L
 
     private fun updateDir(ctx: Context): File = File(ctx.cacheDir, "updates").apply { mkdirs() }
     private fun apkFile(ctx: Context): File = File(updateDir(ctx), "zenkai_update.apk")
+
+    /** Pure decision helper for whether opening the Support tab should trigger a cached update check. */
+    internal fun shouldAutoCheck(
+        current: UpdateState,
+        lastCheckedAtMs: Long,
+        nowMs: Long,
+        ttlMs: Long = CACHE_TTL_MS,
+        errorCooldownMs: Long = ERROR_RETRY_COOLDOWN_MS,
+    ): Boolean = when (current) {
+        is UpdateState.Idle -> true
+        is UpdateState.UpToDate, is UpdateState.UpdateAvailable ->
+            lastCheckedAtMs <= 0L || (nowMs - lastCheckedAtMs) >= ttlMs
+        is UpdateState.Error ->
+            lastCheckedAtMs <= 0L || (nowMs - lastCheckedAtMs) >= errorCooldownMs
+        is UpdateState.Checking,
+        is UpdateState.Downloading,
+        is UpdateState.Verifying,
+        is UpdateState.ReadyToInstall,
+        is UpdateState.InstallRequested -> false
+    }
+
+    /** Lightweight cached check triggered when the user opens the Support tab (never in background). */
+    fun checkOnSupportOpen(ctx: Context) {
+        if (shouldAutoCheck(_state.value, lastCheckedAtMs, System.currentTimeMillis())) {
+            check(ctx)
+        }
+    }
 
     /** Cleans up any leftover `.part` downloads from a previous interrupted session. */
     fun cleanStalePartials(ctx: Context) {
@@ -54,7 +87,7 @@ object UpdateManager {
         }
     }
 
-    /** Manually checks GitHub Releases for a newer stable release. */
+    /** Checks GitHub Releases for a newer stable release. */
     fun check(ctx: Context) {
         if (!busy.compareAndSet(false, true)) return
         val appCtx = ctx.applicationContext
@@ -97,6 +130,7 @@ object UpdateManager {
             } catch (_: Throwable) {
                 _state.value = UpdateState.Error(R.string.upd_err_network)
             } finally {
+                lastCheckedAtMs = System.currentTimeMillis()
                 busy.set(false)
             }
         }
